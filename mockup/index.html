@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BadgeWatch – UI mockup</title>
+<style>
+  :root {
+    --ink: #1d2129; --muted: #667085; --line: #dfe3e8; --card: #fff; --wash: #f5f6f8;
+    --red: #d92d20; --red-soft: #fee4e2; --green: #067647; --green-soft: #dcfae6;
+    --amber: #93370d; --amber-soft: #fef0c7; --teams: #5b5fc7; --outlook: #0f6cbd;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e6e9ee; color: var(--ink); font: 13px/1.45 system-ui, "Segoe UI", sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  /* ---- mockup-only control bar ---- */
+  .mock-bar { background: #1d2129; color: #fff; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; }
+  .mock-title { font-size: 14px; }
+  .mock-title span { display: block; color: #b9c0cc; font-size: 12px; }
+  .mock-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  .mock-controls button { background: #343a46; color: #fff; border: 1px solid #4a5160; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .mock-controls button:hover { background: #454c5a; }
+
+  .stage { position: relative; max-width: 1240px; margin: 20px auto 40px; padding: 0 16px; }
+
+  /* ---- fake Chrome window ---- */
+  .browser { border-radius: 10px; overflow: hidden; box-shadow: 0 12px 40px rgba(16,24,40,.25); background: #fff; }
+  .tabstrip { background: #dee1e6; display: flex; align-items: flex-end; gap: 2px; padding: 8px 10px 0; }
+  .btab { border: 0; background: transparent; padding: 8px 16px; border-radius: 8px 8px 0 0; cursor: pointer; color: #4a5160; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btab.on { background: #fff; color: var(--ink); }
+  .ext-btn { margin-left: auto; margin-bottom: 5px; position: relative; width: 30px; height: 26px; border: 0; background: transparent; border-radius: 6px; cursor: pointer; display: grid; place-items: center; }
+  .ext-btn:hover { background: #cdd1d8; }
+  .logo { width: 16px; height: 16px; border-radius: 5px; background: var(--ink); position: relative; display: inline-block; flex: none; }
+  .logo::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); border: 1.5px solid #fff; }
+  .ext-badge { position: absolute; right: -6px; bottom: -3px; font-size: 9px; font-weight: 700; line-height: 1; padding: 2px 3px; border-radius: 3px; color: #fff; background: var(--green); }
+  .ext-badge.hit { background: var(--red); } .ext-badge.warn { background: #b54708; } .ext-badge:empty { display: none; }
+  .viewport { position: relative; height: 720px; overflow: hidden; }
+  .page { position: absolute; inset: 0; }
+
+  /* ---- fake remote Mac shown by PiKVM ---- */
+  .page-pikvm { background: linear-gradient(150deg, #27407a 0%, #6a4fa3 45%, #d98a6a 100%); }
+  .menubar { height: 22px; background: rgba(20,24,34,.45); color: #fff; font-size: 11px; display: flex; gap: 14px; align-items: center; padding: 0 12px; }
+  .menubar b { font-weight: 600; } .menubar span:last-child { margin-left: auto; }
+  .remote-note { position: absolute; left: 14px; top: 34px; color: rgba(255,255,255,.8); font-size: 12px; }
+  .dock { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 10px; padding: 8px 12px; border-radius: 18px; background: rgba(255,255,255,.28); border: 1px solid rgba(255,255,255,.35); transition: transform .35s; }
+  .dock.away { transform: translate(-50%, 140%); }
+  .dock-icon, .crop { font-size: 70px; }
+  .dock-icon { position: relative; display: grid; }
+  .dock-icon.ring::after { content: ""; position: absolute; inset: -9px; border: 3px solid #ff3b30; border-radius: 16px; animation: pulse .7s ease-in-out infinite alternate; }
+  .tile { position: relative; width: .66em; height: .66em; border-radius: 22%; display: grid; place-items: center; color: #fff; font-weight: 700; background: #8a93a3; }
+  .tile > i { font-size: .3em; font-style: normal; }
+  .tile.teams { background: var(--teams); } .tile.outlook { background: var(--outlook); }
+  .tile.a { background: #2f9bf0; } .tile.b { background: #f3f4f6; color: #2f6fed; } .tile.c { background: #1d2129; } .tile.d { background: #7a8394; } .tile.e { background: #2fb36b; }
+  .badge { position: absolute; top: -.09em; right: -.11em; min-width: .28em; height: .28em; padding: 0 .07em; border-radius: .14em; background: #ff3b30; color: #fff; display: grid; place-items: center; font-weight: 700; }
+  .badge > i { font-size: .17em; font-style: normal; line-height: 1; }
+
+  /* ---- any other tab ---- */
+  .page-other { background: #fff; padding: 40px 60px; }
+  .page-other h2 { margin: 0 0 6px; font-size: 22px; }
+  .page-other p { color: var(--muted); margin: 0 0 22px; }
+  .line { height: 10px; border-radius: 5px; background: #eceef2; margin: 0 0 12px; max-width: 560px; }
+
+  /* ---- blink overlay (real feature) ---- */
+  .flash { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  .flash-frame { position: absolute; inset: 0; border: 12px solid #e5484d; background: rgba(229,72,77,.16); animation: pulse .7s ease-in-out infinite alternate; }
+  .flash-pill { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); pointer-events: auto; cursor: pointer; border: 0; border-radius: 999px; padding: 9px 16px; background: #b42318; color: #fff; font-weight: 600; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  @keyframes pulse { from { opacity: 1; } to { opacity: .08; } }
+
+  /* ---- area marking overlay (real feature) ---- */
+  .mark-layer { position: absolute; inset: 0; z-index: 6; background: rgba(0,0,0,.28); cursor: crosshair; touch-action: none; }
+  .mark-tip { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); background: #1d2129; color: #fff; padding: 9px 14px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
+  .mark-box { position: absolute; border: 2px solid #ff4d4f; outline: 1px solid #fff; background: rgba(255,255,255,.12); pointer-events: none; }
+
+  /* ---- extension popup ---- */
+  .popup { position: absolute; top: 6px; right: 8px; width: 372px; max-height: calc(100% - 14px); overflow: auto; z-index: 8; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgba(16,24,40,.28); }
+  .pp-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 700; }
+  .pp-tabs { display: flex; gap: 4px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+  .pp-tabs button { border: 0; background: none; padding: 7px 10px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .pp-tabs button.on { color: var(--ink); border-bottom-color: var(--red); font-weight: 600; }
+  .pp-body { padding: 12px 14px 14px; }
+  .pp-body h3 { margin: 14px 0 8px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  select, input[type=number] { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; min-width: 0; }
+  .row select { flex: 1; }
+  input[type=number] { width: 64px; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: var(--wash); }
+  .btn.danger { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+  .btn.small { padding: 4px 8px; font-size: 12px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+
+  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .switch input { position: absolute; opacity: 0; }
+  .track { width: 32px; height: 18px; border-radius: 9px; background: #c5cbd5; position: relative; transition: background .15s; flex: none; }
+  .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch input:checked + .track { background: var(--green); }
+  .switch input:checked + .track::after { left: 16px; }
+  .switch input:focus-visible + .track { outline: 2px solid #2f6fed; outline-offset: 2px; }
+
+  .area { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+  .area > header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .area > header .switch { margin-left: auto; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; }
+  .swatch.teams { background: var(--teams); } .swatch.outlook { background: var(--outlook); }
+  .chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eceef2; color: #475467; }
+  .chip.idle { background: var(--green-soft); color: var(--green); }
+  .chip.hit { background: var(--red-soft); color: var(--red); }
+  .chip.lost { background: var(--amber-soft); color: var(--amber); }
+  .crops { display: flex; gap: 10px; align-items: flex-start; }
+  .crops figure { margin: 0; text-align: center; }
+  .crops figcaption { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .crop { width: 1em; height: 1em; font-size: 58px; border-radius: 6px; border: 1px solid var(--line); display: grid; place-items: center; background: linear-gradient(150deg, #8f86c4, #c79a94); }
+  .crop.lost { background: linear-gradient(150deg, #5a5fa0, #b8806f); }
+  .metrics { margin: 0; flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; align-content: start; }
+  .metrics dt { color: var(--muted); } .metrics dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .empty { color: var(--muted); margin: 0 0 8px; }
+  .area-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .pp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 12px; }
+  .linkbtn { border: 0; background: none; color: #2f6fed; cursor: pointer; padding: 8px 0 0; }
+
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+  .set-row > label:first-child { font-weight: 500; }
+  .set-row.sub { padding-left: 18px; }
+  .set-box { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 10px; background: var(--wash); }
+
+  /* ---- separate windows ---- */
+  .oswin { background: #fff; border: 1px solid #c9ced6; border-radius: 9px; overflow: hidden; box-shadow: 0 16px 48px rgba(16,24,40,.35); }
+  .titlebar { background: #eceef2; padding: 6px 6px 6px 12px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #475467; }
+  .titlebar .x { border: 0; background: none; font-size: 16px; line-height: 1; padding: 2px 8px; cursor: pointer; border-radius: 4px; }
+  .titlebar .x:hover { background: #d92d20; color: #fff; }
+  .alertwin { position: absolute; z-index: 10; left: 48px; top: 96px; width: 400px; }
+  .alertwin.full { left: 16px; right: 16px; top: 0; bottom: 0; width: auto; }
+  .alertwin.full .alert-body { min-height: calc(100% - 30px); display: flex; flex-direction: column; justify-content: center; }
+  .alert-body { padding: 22px 24px 24px; text-align: center; animation: alertbg .7s ease-in-out infinite alternate; }
+  @keyframes alertbg { from { background: #fff; } to { background: #fdd5d1; } }
+  .alert-crops { display: flex; justify-content: center; gap: 12px; margin-bottom: 12px; }
+  .alert-crops .crop { font-size: 96px; }
+  .alert-body h2 { margin: 0 0 4px; font-size: 20px; }
+  .alert-body p { margin: 0 0 4px; color: #475467; }
+  .alert-body .row { justify-content: center; margin-top: 16px; }
+  .detwin { width: 400px; margin-top: 20px; }
+  .det-body { padding: 12px; }
+  .detwin .crop { font-size: 96px; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1d2129; color: #fff; padding: 10px 16px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.3); z-index: 20; max-width: 90vw; }
+</style>
+</head>
+<body>
+
+<header class="mock-bar">
+  <div class="mock-title"><strong>BadgeWatch</strong> – UI mockup
+    <span>Nothing here watches a real screen. These buttons stand in for what happens on the remote Mac.</span></div>
+  <div class="mock-controls" aria-label="Mockup controls">
+    <button data-sim="teams">Teams message arrives</button>
+    <button data-sim="outlook">Outlook mail arrives</button>
+    <button data-sim="clear">Badges cleared on the Mac</button>
+    <button data-sim="dock">Hide / show the Dock</button>
+    <button data-sim="first">First run</button>
+    <button data-sim="reset">Reset</button>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="browser" aria-label="Chrome window">
+    <div class="tabstrip">
+      <button class="btab" data-tab="pikvm">PiKVM – remote Mac</button>
+      <button class="btab" data-tab="other">Project notes</button>
+      <button class="ext-btn" data-action="toggle-popup" title="BadgeWatch"><span class="logo"></span><span class="ext-badge" id="extBadge"></span></button>
+    </div>
+    <div class="viewport" id="viewport">
+      <div class="page page-pikvm" data-page="pikvm">
+        <div class="menubar"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span><span id="macClock"></span></div>
+        <div class="remote-note">Remote Mac screen, as shown in the PiKVM tab</div>
+        <div class="dock" id="dock"></div>
+      </div>
+      <div class="page page-other" data-page="other">
+        <h2>Project notes</h2>
+        <p>Stands in for any other tab you are working in while BadgeWatch watches the PiKVM tab.</p>
+        <div class="line"></div><div class="line" style="max-width:480px"></div><div class="line" style="max-width:520px"></div><div class="line" style="max-width:300px"></div>
+      </div>
+
+      <div class="flash" id="flash" hidden>
+        <div class="flash-frame"></div>
+        <button class="flash-pill" data-action="dismiss" id="flashPill"></button>
+      </div>
+
+      <div class="mark-layer" id="markLayer" hidden>
+        <div class="mark-tip" id="markTip"></div>
+        <div class="mark-box" id="markBox" hidden></div>
+      </div>
+
+      <aside class="popup" id="popup" aria-label="BadgeWatch popup">
+        <div class="pp-head">
+          <div class="brand"><span class="logo"></span>BadgeWatch</div>
+          <label class="switch"><span>Watching</span><input type="checkbox" id="watching" checked><span class="track"></span></label>
+        </div>
+        <nav class="pp-tabs">
+          <button data-view="watch">Watch</button>
+          <button data-view="settings">Settings</button>
+        </nav>
+
+        <div class="pp-body" data-body="watch">
+          <div class="field">
+            <label for="tabSel">Tab to watch</label>
+            <div class="row">
+              <select id="tabSel"><option>PiKVM – remote Mac</option><option>Project notes</option></select>
+              <button class="btn" data-action="show-tab">Show tab</button>
+            </div>
+          </div>
+          <h3>Watched areas</h3>
+          <div id="areaCards"></div>
+          <div class="pp-foot"><span class="check-info"></span><button class="btn small" data-action="check-now">Check now</button></div>
+          <button class="linkbtn" data-action="open-detwin">Open detection window</button>
+        </div>
+
+        <div class="pp-body" data-body="settings" hidden>
+          <h3 style="margin-top:0">Detection</h3>
+          <div class="set-row"><label for="setInterval">Check every</label><span><input type="number" id="setInterval" min="2" max="600" value="10"> seconds</span></div>
+          <div class="set-row"><label for="setSens">Sensitivity</label><input type="range" id="setSens" min="1" max="10" value="5"></div>
+          <div class="set-row"><label for="setTrack">Follow the icon when it moves along the Dock</label><label class="switch"><input type="checkbox" id="setTrack" checked><span class="track"></span></label></div>
+          <div class="set-row"><label for="setRealert">Alert again when the number goes up</label><label class="switch"><input type="checkbox" id="setRealert" checked><span class="track"></span></label></div>
+
+          <h3>Alerts</h3>
+          <div class="set-row"><label for="setAlertWin">Alert window</label><label class="switch"><input type="checkbox" id="setAlertWin" checked><span class="track"></span></label></div>
+          <div class="set-row sub"><label for="setFull">Open it full screen</label><label class="switch"><input type="checkbox" id="setFull"><span class="track"></span></label></div>
+          <div class="set-row"><label for="setSound">Sound, repeating until dismissed</label><label class="switch"><input type="checkbox" id="setSound" checked><span class="track"></span></label></div>
+          <div class="set-row sub"><label for="setVol">Volume</label><input type="range" id="setVol" min="0" max="100" value="60"></div>
+          <div class="set-row"><label for="setBlink">Blinking</label>
+            <select id="setBlink">
+              <option value="tab">Current tab and ring around the icon</option>
+              <option value="ring">Ring around the icon only</option>
+              <option value="off">Off</option>
+            </select></div>
+
+          <div class="set-box">
+            <div class="set-row" style="padding:0"><label for="setMeeting"><strong>Meeting mode</strong></label><label class="switch"><input type="checkbox" id="setMeeting"><span class="track"></span></label></div>
+            <p class="hint">For when you share the PiKVM screen in a meeting: mutes the sound and draws nothing on the watched tab.</p>
+          </div>
+          <div class="pp-foot"><span></span><button class="btn" data-action="test-alert">Send test alert</button></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <div class="oswin alertwin" id="alertWin" hidden role="alertdialog" aria-labelledby="alertTitle">
+    <div class="titlebar"><span>BadgeWatch</span><button class="x" data-action="dismiss" aria-label="Close">×</button></div>
+    <div class="alert-body">
+      <div class="alert-crops" id="alertCrops"></div>
+      <h2 id="alertTitle"></h2>
+      <p id="alertSub"></p>
+      <p id="alertSound"></p>
+      <div class="row"><button class="btn danger" data-action="dismiss">Dismiss</button><button class="btn" data-action="show-tab">Show tab</button></div>
+    </div>
+  </div>
+
+  <div class="oswin detwin" id="detWin" hidden aria-label="Detection window">
+    <div class="titlebar"><span>BadgeWatch – detection</span><button class="x" data-action="close-detwin" aria-label="Close">×</button></div>
+    <div class="det-body">
+      <div id="detCards"></div>
+      <div class="pp-foot"><span class="check-info"></span><button class="btn small" data-action="check-now">Check now</button></div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => [...document.querySelectorAll(sel)];
+  const GLYPH = { teams: 'T', outlook: 'O' };
+  const DOCK = [['a', 'F'], ['b', 'S'], ['e', 'M'], ['teams', 'T'], ['outlook', 'O'], ['c', '>_'], ['d', 'P']];
+
+  const S = {
+    watching: true, dockHidden: false, activeTab: 'pikvm', popup: true, view: 'watch', detwin: false,
+    marking: null, alert: null, next: 10, lastCheck: new Date(),
+    areas: {
+      teams: { name: 'Teams', marked: true, enabled: true, count: 0 },
+      outlook: { name: 'Outlook', marked: true, enabled: true, count: 0 },
+    },
+  };
+
+  const clock = (d) => d.toLocaleTimeString([], { hour12: false });
+  const tile = (id, glyph, count) =>
+    `<span class="tile ${id}"><i>${glyph}</i>${count ? `<b class="badge"><i>${count}</i></b>` : ''}</span>`;
+  const meeting = () => $('#setMeeting').checked;
+  const blinkMode = () => $('#setBlink').value;
+
+  function areaStatus(id) {
+    const a = S.areas[id];
+    if (!a.marked) return { key: 'none', label: 'Not marked' };
+    if (!S.watching) return { key: 'none', label: 'Paused' };
+    if (!a.enabled) return { key: 'none', label: 'Off' };
+    if (S.dockHidden) return { key: 'lost', label: 'Icon not found' };
+    if (a.count > 0) return { key: 'hit', label: 'Badge detected' };
+    return { key: 'idle', label: 'Idle' };
+  }
+
+  function crop(id, live) {
+    const lost = live && S.dockHidden;
+    return `<div class="crop${lost ? ' lost' : ''}">${lost ? '' : tile(id, GLYPH[id], live ? S.areas[id].count : 0)}</div>`;
+  }
+
+  function areaCard(id, inPopup) {
+    const a = S.areas[id];
+    const st = areaStatus(id);
+    const hit = a.count > 0 && !S.dockHidden;
+    const body = a.marked
+      ? `<div class="crops">
+           <figure>${crop(id, true)}<figcaption>Live</figcaption></figure>
+           <figure>${crop(id, false)}<figcaption>Idle look</figcaption></figure>
+           <dl class="metrics">
+             <dt>Red badge area</dt><dd>${S.dockHidden ? '–' : hit ? '6.4%' : '0.0%'}</dd>
+             <dt>Alerts at</dt><dd>1.8%</dd>
+             <dt>Icon match</dt><dd>${S.dockHidden ? '12%' : hit ? '91%' : '98%'}</dd>
+           </dl>
+         </div>`
+      : `<p class="empty">No area marked yet. Mark the ${a.name} icon on the watched tab.</p>`;
+    const toggle = inPopup
+      ? `<label class="switch" title="Watch this area"><input type="checkbox" data-area-toggle="${id}"${a.enabled ? ' checked' : ''}><span class="track"></span></label>`
+      : '';
+    const actions = inPopup
+      ? `<button class="btn small" data-action="mark" data-area="${id}">${a.marked ? 'Re-mark area' : 'Mark area'}</button>
+         ${a.marked ? `<button class="btn small" data-action="recapture" data-area="${id}">Re-capture idle look</button>` : ''}`
+      : '';
+    const shot = a.marked ? `<button class="btn small" data-action="save-shot" data-area="${id}">Save screenshot</button>` : '';
+    return `<article class="area">
+      <header><span class="swatch ${id}"></span><strong>${a.name}</strong><span class="chip ${st.key}">${st.label}</span>${toggle}</header>
+      ${body}
+      <div class="area-actions">${actions}${shot}</div>
+    </article>`;
+  }
+
+  function render() {
+    // fake browser
+    $$('.btab').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.activeTab));
+    $$('.page').forEach((p) => { p.hidden = p.dataset.page !== S.activeTab; });
+    $('#popup').hidden = !S.popup;
+    $$('.pp-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === S.view));
+    $$('.pp-body').forEach((b) => { b.hidden = b.dataset.body !== S.view; });
+    $('#watching').checked = S.watching;
+
+    // remote Mac Dock
+    const ringOn = S.alert && blinkMode() !== 'off' && !meeting();
+    $('#dock').classList.toggle('away', S.dockHidden);
+    $('#dock').innerHTML = DOCK.map(([id, glyph]) => {
+      const a = S.areas[id];
+      const ring = ringOn && a && S.alert.apps.includes(id);
+      return `<span class="dock-icon${ring ? ' ring' : ''}">${tile(id, glyph, a ? a.count : 0)}</span>`;
+    }).join('');
+
+    // watched areas, in the popup and in the detection window
+    const ids = Object.keys(S.areas);
+    $('#areaCards').innerHTML = ids.map((id) => areaCard(id, true)).join('');
+    $('#detCards').innerHTML = ids.map((id) => areaCard(id, false)).join('');
+    $('#detWin').hidden = !S.detwin;
+
+    // toolbar badge
+    const states = ids.filter((id) => S.areas[id].enabled || !S.areas[id].marked).map((id) => areaStatus(id).key);
+    const eb = $('#extBadge');
+    eb.className = 'ext-badge';
+    if (!S.watching) eb.textContent = '';
+    else if (states.includes('hit')) { eb.textContent = '!'; eb.classList.add('hit'); }
+    else if (states.includes('lost') || states.includes('none')) { eb.textContent = '?'; eb.classList.add('warn'); }
+    else eb.textContent = 'ON';
+
+    // alert window and blinking
+    const al = S.alert;
+    const names = al ? al.apps.map((id) => S.areas[id].name) : [];
+    $('#alertWin').hidden = !(al && $('#setAlertWin').checked);
+    $('#alertWin').classList.toggle('full', $('#setFull').checked);
+    if (al) {
+      $('#alertCrops').innerHTML = al.apps.map((id) => crop(id, true)).join('');
+      $('#alertTitle').textContent = al.test ? 'Test alert' : `New ${names.join(' and ')} activity`;
+      const counts = al.apps.map((id) => `${S.areas[id].name} badge shows ${S.areas[id].count}`).join(', ');
+      $('#alertSub').textContent = `${al.test ? 'Nothing was detected; this is a test' : counts} · ${clock(al.time)} · PiKVM – remote Mac`;
+      $('#alertSound').textContent = meeting() ? 'Sound muted (meeting mode)'
+        : $('#setSound').checked ? 'Sound repeats until you dismiss' : 'Sound is off';
+      $('#flashPill').textContent = `${al.test ? 'Test alert' : names.join(' and ') + ' badge detected'} · click to dismiss`;
+    }
+    $('#flash').hidden = !(al && blinkMode() === 'tab' && !(meeting() && S.activeTab === 'pikvm'));
+
+    // marking overlay
+    $('#markLayer').hidden = !S.marking;
+    if (S.marking) {
+      $('#markTip').textContent = `Drag a box around the ${S.areas[S.marking].name} icon, including the corner where the badge appears. Esc cancels.`;
+    }
+    renderCheckInfo();
+  }
+
+  function renderCheckInfo() {
+    const text = S.watching ? `Last check ${clock(S.lastCheck)} · next in ${S.next} s` : 'Watching is paused';
+    $$('.check-info').forEach((el) => { el.textContent = text; });
+    $('#macClock').textContent = clock(new Date()).slice(0, 5);
+  }
+
+  let toastTimer;
+  function toast(text) {
+    const t = $('#toast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3800);
+  }
+
+  // The real extension repeats the sound until dismissed; the mockup plays it once per alert.
+  let audio;
+  function beep() {
+    if (meeting() || !$('#setSound').checked) return;
+    try {
+      audio = audio || new AudioContext();
+      const vol = ($('#setVol').value / 100) * 0.3;
+      [880, 1175, 880].forEach((freq, i) => {
+        const t = audio.currentTime + i * 0.18;
+        const osc = audio.createOscillator();
+        const gain = audio.createGain();
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(vol, t + 0.02);
+        gain.gain.linearRampToValueAtTime(0, t + 0.15);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(t);
+        osc.stop(t + 0.16);
+      });
+    } catch (e) { /* sound is optional in the mockup */ }
+  }
+
+  function raise(apps, test) {
+    const prev = S.alert && !S.alert.test ? S.alert.apps : [];
+    S.alert = { apps: [...new Set([...prev, ...apps])], time: new Date(), test: !!test };
+    beep();
+  }
+
+  function noteCheck() { S.lastCheck = new Date(); S.next = interval(); }
+  function interval() { return Math.max(2, Number($('#setInterval').value) || 10); }
+
+  const SIM = {
+    teams: () => arrive('teams'),
+    outlook: () => arrive('outlook'),
+    clear() {
+      Object.values(S.areas).forEach((a) => { a.count = 0; });
+      if (S.alert) toast('The badges cleared on the Mac, so the alert stopped by itself.');
+      S.alert = null;
+    },
+    dock() {
+      S.dockHidden = !S.dockHidden;
+      if (S.dockHidden) toast('The Dock is off screen: BadgeWatch reports "Icon not found" and cannot detect badges.');
+    },
+    first() {
+      Object.values(S.areas).forEach((a) => { a.count = 0; a.marked = false; a.enabled = true; });
+      Object.assign(S, { alert: null, dockHidden: false, watching: true, popup: true, view: 'watch' });
+    },
+    reset() {
+      Object.values(S.areas).forEach((a) => { a.count = 0; a.marked = true; a.enabled = true; });
+      Object.assign(S, { alert: null, dockHidden: false, watching: true, popup: true, view: 'watch', activeTab: 'pikvm', marking: null });
+    },
+  };
+
+  function arrive(id) {
+    const a = S.areas[id];
+    a.count += 1;
+    const why = !S.watching ? 'watching is paused' : !a.marked ? `the ${a.name} area is not marked`
+      : !a.enabled ? `the ${a.name} area is switched off` : S.dockHidden ? 'the Dock is off screen' : '';
+    if (why) { toast(`The badge appeared on the Mac, but no alert: ${why}.`); return; }
+    noteCheck();
+    raise([id]);
+  }
+
+  const ACTIONS = {
+    'toggle-popup': () => { S.popup = !S.popup; },
+    'show-tab': () => { S.activeTab = 'pikvm'; },
+    'check-now': () => { noteCheck(); toast('Checked the watched areas just now.'); },
+    'open-detwin': () => { S.detwin = true; setTimeout(() => $('#detWin').scrollIntoView({ behavior: 'smooth', block: 'nearest' })); },
+    'close-detwin': () => { S.detwin = false; },
+    'test-alert': () => raise(['teams'], true),
+    dismiss() {
+      const real = S.alert && !S.alert.test;
+      S.alert = null;
+      if (real) toast('Dismissed. It alerts again if the number goes up.');
+    },
+    mark(el) { S.marking = el.dataset.area; S.popup = false; S.activeTab = 'pikvm'; },
+    recapture(el) { toast(`Saved the current look of the ${S.areas[el.dataset.area].name} icon as its idle look.`); },
+    'save-shot': (el) => toast(`Would save badgewatch-${el.dataset.area}.png with the live crop.`),
+  };
+
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-sim],[data-action],[data-view],[data-tab]');
+    if (!el) return;
+    if (el.dataset.sim) SIM[el.dataset.sim]();
+    else if (el.dataset.action) ACTIONS[el.dataset.action](el);
+    else if (el.dataset.view) S.view = el.dataset.view;
+    else if (el.dataset.tab) S.activeTab = el.dataset.tab;
+    render();
+  });
+
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'watching') { S.watching = t.checked; if (!S.watching) S.alert = null; }
+    else if (t.dataset.areaToggle) S.areas[t.dataset.areaToggle].enabled = t.checked;
+    else if (t.id === 'setInterval') S.next = interval();
+    else if (t.id === 'tabSel' && t.selectedIndex !== 0) {
+      t.selectedIndex = 0;
+      toast('In the real extension this list shows your open tabs and switches which one is watched.');
+    }
+    render();
+  });
+
+  // Drag a box on the fake screen to mark an area.
+  const layer = $('#markLayer');
+  const box = $('#markBox');
+  let start = null;
+  const point = (e) => { const r = layer.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  layer.addEventListener('pointerdown', (e) => {
+    start = point(e);
+    layer.setPointerCapture(e.pointerId);
+    box.hidden = false;
+    Object.assign(box.style, { left: start.x + 'px', top: start.y + 'px', width: '0px', height: '0px' });
+  });
+  layer.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    const p = point(e);
+    Object.assign(box.style, {
+      left: Math.min(p.x, start.x) + 'px', top: Math.min(p.y, start.y) + 'px',
+      width: Math.abs(p.x - start.x) + 'px', height: Math.abs(p.y - start.y) + 'px',
+    });
+  });
+  layer.addEventListener('pointerup', (e) => {
+    if (!start) return;
+    const p = point(e);
+    const big = Math.abs(p.x - start.x) >= 10 && Math.abs(p.y - start.y) >= 10;
+    start = null;
+    box.hidden = true;
+    if (!big) { toast('That box is too small. Drag a box around the whole icon.'); return; }
+    const a = S.areas[S.marking];
+    a.marked = true;
+    S.marking = null;
+    toast(`${a.name} area saved. Click the BadgeWatch icon in the toolbar to reopen the popup.`);
+    render();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !S.marking) return;
+    S.marking = null; start = null; box.hidden = true;
+    toast('Marking cancelled. Click the BadgeWatch icon in the toolbar to reopen the popup.');
+    render();
+  });
+
+  setInterval(() => {
+    if (S.watching) { S.next -= 1; if (S.next <= 0) noteCheck(); }
+    renderCheckInfo();
+  }, 1000);
+
+  render();
+})();
+</script>
+</body>
+</html>
