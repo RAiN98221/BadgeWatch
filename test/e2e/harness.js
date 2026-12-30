@@ -20,9 +20,17 @@ export async function launch() {
     pipe: true,
     enableExtensions: true,
   });
+  const problems = [];
+  // The background worker is watched from its start, and again each time Chrome restarts it.
+  browser.on('targetcreated', async (target) => {
+    if (target.type() !== 'service_worker') return;
+    const worker = await target.worker().catch(() => null);
+    worker?.on('console', (message) => {
+      if (message.type() === 'error') problems.push(`background worker: ${message.text()}`);
+    });
+  });
   const extension = await browser.installExtension(EXTENSION_DIR);
   const pageUrl = (file) => `chrome-extension://${extension.id}/${file}`;
-  const problems = [];
 
   /** Records anything a page logs as an error. */
   function watch(page, name) {

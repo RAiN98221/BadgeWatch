@@ -1,7 +1,7 @@
 /* Shared look for BadgeWatch pages, taken from the approved mockup. */
 :root {
   --ink: #1d2129; --muted: #667085; --line: #dfe3e8; --card: #fff; --wash: #f5f6f8;
-  --red: #d92d20; --green: #067647; --green-soft: #dcfae6;
+  --red: #d92d20; --red-soft: #fee4e2; --green: #067647; --green-soft: #dcfae6;
   --amber: #93370d; --amber-soft: #fef0c7; --teams: #5b5fc7; --outlook: #0f6cbd;
 }
 * { box-sizing: border-box; }
@@ -30,6 +30,7 @@ select, input[type=number] { border: 1px solid var(--line); border-radius: 6px; 
 select { text-overflow: ellipsis; }
 .row select { flex: 1; }
 input[type=number] { width: 64px; }
+input[type=range] { width: 130px; accent-color: var(--green); }
 .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
 .btn:hover:enabled { background: var(--wash); }
 .btn:disabled { opacity: .5; cursor: default; }
@@ -57,11 +58,15 @@ input[type=number] { width: 64px; }
 .swatch.teams { background: var(--teams); } .swatch.outlook { background: var(--outlook); }
 .chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eceef2; color: #475467; }
 .chip.idle { background: var(--green-soft); color: var(--green); }
+.chip.hit { background: var(--red-soft); color: var(--red); }
 .chip.lost { background: var(--amber-soft); color: var(--amber); }
 .crops { display: flex; gap: 10px; align-items: flex-start; }
 .crops figure { margin: 0; text-align: center; }
 .crops figcaption { font-size: 11px; color: var(--muted); margin-top: 2px; }
 .crop { display: block; width: 58px; height: 58px; border-radius: 6px; border: 1px solid var(--line); background: var(--wash); object-fit: contain; }
+.metrics { margin: 0; flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; align-content: start; }
+.metrics dt { color: var(--muted); }
+.metrics dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 .empty { color: var(--muted); margin: 0 0 8px; }
 .area-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .area-actions:empty { display: none; }

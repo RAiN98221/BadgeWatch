@@ -1,4 +1,5 @@
 // BadgeWatch background worker: the one place that reads the watched tab and decides what happens.
+import { normalizeSettings } from '../core/settings.js';
 import { arm, checkNow, isCheckAlarm } from './scheduler.js';
 import { recaptureIdle, saveMarked, startMarking } from './watcher.js';
 
@@ -29,9 +30,20 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (isCheckAlarm(alarm)) arm();
 });
 
-// The schedule depends on the settings, the marked areas and the chosen tab.
+/** The settings that change what a check concludes, as one comparable value. */
+function detectionSettings(stored) {
+  const { sensitivity, followDock } = normalizeSettings(stored);
+  return `${sensitivity}/${followDock}`;
+}
+
+// The schedule depends on the settings, the marked areas and the chosen tab. A change to how
+// badges are detected is applied at once, so that the cards show what it does.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.settings || changes.areas || changes.watchedTab)) arm();
+  if (area !== 'local') return;
+  const { settings } = changes;
+  const detectionChanged = settings && detectionSettings(settings.oldValue) !== detectionSettings(settings.newValue);
+  if (detectionChanged && normalizeSettings(settings.newValue).watching) checkNow();
+  else if (settings || changes.areas || changes.watchedTab) arm();
 });
 
 // Runs every time Chrome starts the worker: after install, at browser start, and on any wake-up.

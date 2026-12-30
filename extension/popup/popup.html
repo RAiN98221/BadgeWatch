@@ -40,6 +40,15 @@
       <label for="interval">Check every</label>
       <span><input type="number" id="interval"> seconds</span>
     </div>
+    <div class="set-row">
+      <label for="sensitivity">Sensitivity</label>
+      <input type="range" id="sensitivity" step="1">
+    </div>
+    <p class="hint" id="sensitivityHint"></p>
+    <div class="set-row">
+      <label for="followDock">Follow the icon when it moves along the Dock</label>
+      <label class="switch"><input type="checkbox" id="followDock"><span class="track"></span></label>
+    </div>
   </section>
 
   <script type="module" src="popup.js"></script>

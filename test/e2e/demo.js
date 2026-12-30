@@ -31,26 +31,62 @@ export async function openDemo(chrome, { mode = 'video', res = '1080', viewport 
   return { demo, popup };
 }
 
+const near = (colour, wanted) => wanted.every((channel, index) => Math.abs(colour[index] - channel) <= 30);
+
+/** The colour of one pixel of the stream as the page holds it right now, as [r, g, b, a]. */
+function streamColour(demo, point) {
+  return demo.evaluate((spot) => {
+    const context = new OffscreenCanvas(1, 1).getContext('2d');
+    context.drawImage(window.demo.element(), Math.round(spot.x), Math.round(spot.y), 1, 1, 0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  }, point);
+}
+
 /**
- * Waits until the stream itself shows an icon's tile where the demo now draws it. The video
- * runs a few frames behind the demo's controls, so a test that changes the Dock waits here
- * before it reads the stream.
+ * Waits until one pixel of the stream itself has about the given colour. The video runs a
+ * few frames behind the demo's controls, so a test that changes the picture waits here
+ * before it has the stream read.
  */
+function streamShows(demo, point, colour, what) {
+  return until(() => streamColour(demo, point), (seen) => near(seen, colour), { what: `the stream to show ${what}` });
+}
+
+/** Waits until the stream shows an icon's tile where the demo now draws it, and returns the tile. */
 export async function streamShowsIcon(demo, areaId) {
   const tile = await iconTile(demo, areaId);
-  const spot = { x: Math.round(tile.x + tile.size * 0.2), y: Math.round(tile.y + tile.size * 0.8) };
-  const near = (colour) => COLORS[areaId].every((channel, index) => Math.abs(colour[index] - channel) <= 30);
-  await until(
-    () =>
-      demo.evaluate((point) => {
-        const context = new OffscreenCanvas(1, 1).getContext('2d');
-        context.drawImage(window.demo.element(), point.x, point.y, 1, 1, 0, 0, 1, 1);
-        return [...context.getImageData(0, 0, 1, 1).data];
-      }, spot),
-    near,
-    { what: `the stream to show the ${areaId} icon in its new place` },
-  );
+  await streamShows(demo, { x: tile.x + tile.size * 0.2, y: tile.y + tile.size * 0.8 }, COLORS[areaId], `the ${areaId} icon in its new place`);
   return tile;
+}
+
+/** Changes the demo and waits until the stream shows the change at `point`. */
+export async function setDemo(demo, patch, point, colour, what) {
+  await demo.evaluate((change) => window.demo.set(change), patch);
+  await streamShows(demo, point, colour, what);
+}
+
+/** Sets an icon's badge number and waits until the stream shows the badge, or the icon without it. */
+export async function setBadge(demo, areaId, count) {
+  await demo.evaluate((change) => window.demo.set(change), { [areaId]: count });
+  const tile = await iconTile(demo, areaId);
+  // Just inside the badge's right end, which is red whatever the number of digits.
+  const spot = { x: tile.x + tile.size * 1.05, y: tile.y + tile.size * 0.08 };
+  await until(() => streamColour(demo, spot), (seen) => near(seen, COLORS.badge) === count > 0, {
+    what: `the stream to show the ${areaId} badge ${count > 0 ? 'on' : 'off'}`,
+  });
+  return tile;
+}
+
+/** The badge on BadgeWatch's own toolbar button. */
+export function toolbar(extensionPage) {
+  return extensionPage.evaluate(async () => {
+    const [red, green, blue] = await chrome.action.getBadgeBackgroundColor({});
+    return { text: await chrome.action.getBadgeText({}), color: [red, green, blue] };
+  });
+}
+
+/** Waits until the toolbar button shows the given text. */
+export function toolbarShows(extensionPage, text) {
+  return until(() => toolbar(extensionPage), (now) => now.text === text, { what: `the toolbar button to show "${text}"` });
 }
 
 /** An icon's tile in stream pixels: { id, x, y, size }. */
@@ -171,6 +207,7 @@ export function cards(extensionPage) {
           live: card.querySelector('.crops figure:nth-child(1) img')?.src ?? null,
           idle: card.querySelector('.crops figure:nth-child(2) img')?.src ?? null,
           hints: [...card.querySelectorAll('.hint')].map((hint) => hint.textContent),
+          metrics: Object.fromEntries([...card.querySelectorAll('.metrics dt')].map((term) => [term.textContent, term.nextElementSibling.textContent])),
           empty: card.querySelector('.empty')?.textContent ?? null,
           buttons: Object.fromEntries([...card.querySelectorAll('button')].map((button) => [button.textContent, !button.disabled])),
           toggle: card.querySelector('[data-area-toggle]')?.checked ?? null,

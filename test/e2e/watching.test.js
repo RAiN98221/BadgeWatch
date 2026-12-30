@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   COLORS, assertColor, assertShowsIcon, badgeSpot, boxAround, cards, checkNow, drag, iconTile, markArea, openDemo,
-  overlayShown, pictureReady, pixel, press, setControl, startMarking, streamShowsIcon, toPage,
+  overlayShown, pictureReady, pixel, press, setBadge, setControl, startMarking, streamShowsIcon, toPage, toolbarShows,
 } from './demo.js';
 import { scenario, sleep, stored, until } from './harness.js';
 
@@ -44,9 +44,9 @@ for (const { mode, tag, viewport } of KINDS) {
       assert.equal(now.check.areas[areaId].resized, false);
     }
 
-    state = await until(() => cards(popup), (now) => now.outlook.chip === 'Live', { what: 'both cards live' });
+    state = await until(() => cards(popup), (now) => now.outlook.chip === 'Idle', { what: 'both cards live' });
     for (const areaId of ['teams', 'outlook']) {
-      assert.equal(state[areaId].chip, 'Live');
+      assert.equal(state[areaId].chip, 'Idle');
       assert.equal(state[areaId].chipKind, 'idle');
       assert.ok(state[areaId].live.startsWith('data:image/png'));
       assert.ok(state[areaId].idle.startsWith('data:image/png'));
@@ -98,11 +98,15 @@ scenario('checks repeat on the chosen interval, also while the watched tab is hi
   const times = [];
   let last = (await stored(popup)).check.lastCheckAt;
   for (let round = 0; round < 3; round += 1) {
-    const state = await until(() => stored(popup), (now) => now.check.lastCheckAt > last, { what: 'the next scheduled check' });
+    // The check is saved first and the one after it is scheduled a moment later.
+    const state = await until(
+      () => stored(popup),
+      (now) => now.check.lastCheckAt > last && now.nextCheckAt > now.check.lastCheckAt,
+      { what: 'the next scheduled check, with the one after it scheduled' },
+    );
     times.push(state.check.lastCheckAt - last);
     last = state.check.lastCheckAt;
     assert.equal(state.check.stream.hidden, true, 'the check was made on a hidden tab');
-    assert.ok(state.nextCheckAt > last, 'the next check is scheduled');
   }
   for (const gap of times.slice(1)) assert.ok(gap >= 1900 && gap <= 3500, `checks are about 2 s apart, got ${gap} ms`);
 
@@ -123,6 +127,7 @@ scenario('checks repeat on the chosen interval, also while the watched tab is hi
   assert.ok(state.now.check.stream.newFrames > 0, 'new video frames arrived while hidden');
   assert.notEqual(state.now.check.areas.teams.live, saved.idle);
   assert.equal(state.now.areas.teams.idle, saved.idle, 'the idle look is untouched');
+  assert.equal(state.now.check.areas.teams.state, 'badge', 'and it is detected on the hidden tab');
 });
 
 scenario('the Watching switch and the area switches stop the reading', async (chrome) => {
@@ -138,11 +143,15 @@ scenario('the Watching switch and the area switches stop the reading', async (ch
   await sleep(3000);
   state = await stored(popup);
   assert.equal(state.check.lastCheckAt, frozen, 'no check runs while paused');
-  assert.equal((await cards(popup)).teams.chip, 'Paused');
+  const paused = (await cards(popup)).teams;
+  assert.equal(paused.chip, 'Paused');
+  assert.deepEqual(paused.metrics, {}, 'no numbers are shown for an area that is not being watched');
   assert.match(await popup.$eval('#checkInfo', (info) => info.textContent), /^Watching is paused/);
+  await toolbarShows(popup, '');
 
   await setControl(popup, '#watching', true);
   state = await until(() => stored(popup), (now) => now.check.lastCheckAt > frozen, { what: 'checks to resume' });
+  await toolbarShows(popup, 'ON');
 
   await setControl(popup, '[data-area-toggle="outlook"]', false);
   state = await until(() => stored(popup), (now) => !now.check.areas.outlook, { what: 'Outlook to be left out' });
@@ -150,11 +159,12 @@ scenario('the Watching switch and the area switches stop the reading', async (ch
   const shown = await cards(popup);
   assert.equal(shown.outlook.chip, 'Off');
   assert.equal(shown.outlook.toggle, false);
-  assert.equal(shown.teams.chip, 'Live');
+  assert.equal(shown.teams.chip, 'Idle');
 
   // With every area off there is nothing to schedule.
   await setControl(popup, '[data-area-toggle="teams"]', false);
   await until(() => stored(popup), (now) => now.nextCheckAt === null, { what: 'the schedule to be cancelled' });
+  await toolbarShows(popup, '');
 });
 
 scenario('a change of the remote resolution is followed and pointed out', async (chrome) => {
@@ -173,15 +183,25 @@ scenario('a change of the remote resolution is followed and pointed out', async 
   await assertShowsIcon(popup, latest.live, 'teams', smallTile, smallBox, 'after the resolution change');
 
   const card = (await cards(popup)).teams;
-  assert.equal(card.chip, 'Live');
+  assert.equal(card.chip, 'Idle');
   assert.deepEqual(card.hints, [
     'The remote screen is now 1280×720; this area was marked at 1920×1080. Check that the box still covers the icon, or re-mark it.',
   ]);
 
+  // Detection carries on at the new resolution, with the idle look scaled to it.
+  assert.equal(latest.state, 'idle');
+  assert.ok(latest.metrics.iconMatch > 0.8, `icon match ${latest.metrics.iconMatch}`);
+  await setBadge(demo, 'teams', 4);
+  state = await checkNow(popup);
+  assert.equal(state.check.areas.teams.state, 'badge');
+  assert.equal((await cards(popup)).teams.chip, 'Badge detected');
+
   await demo.evaluate(() => window.demo.set({ res: '1080' }));
   await pictureReady(demo, HD);
+  await setBadge(demo, 'teams', 4);
   state = await checkNow(popup);
   assert.equal(state.check.areas.teams.resized, false);
+  assert.equal(state.check.areas.teams.state, 'badge');
   assert.deepEqual((await cards(popup)).teams.hints, []);
 });
 
@@ -271,7 +291,7 @@ scenario('problems with the watched tab are reported, and reading resumes by its
   assert.equal(state.check.tabProblem, null);
   await assertShowsIcon(popup, state.check.areas.teams.live, 'teams', tile, saved.box, 'after reopening the tab');
   card = (await cards(popup)).teams;
-  assert.equal(card.chip, 'Live');
+  assert.equal(card.chip, 'Idle');
 });
 
 scenario('a watched tab that shows no remote screen is reported as such', async (chrome) => {
@@ -322,8 +342,9 @@ scenario('the detection window shows the live crops and saves screenshots', asyn
   await detection.waitForSelector('.area');
   assert.equal(await detection.title(), 'BadgeWatch – detection');
 
-  const state = await until(() => cards(detection), (now) => now.teams.chip === 'Live', { what: 'the detection window to show the crop' });
+  const state = await until(() => cards(detection), (now) => now.teams.chip === 'Idle', { what: 'the detection window to show the crop' });
   assert.deepEqual(state.teams.buttons, { 'Save screenshot': true });
+  assert.deepEqual(state.teams.metrics, { 'Red badge area': '0.0%', 'Alerts at': '1.8%', 'Icon match': '100%' });
   assert.equal(state.teams.toggle, null);
   assert.equal(state.outlook.chip, 'Not marked');
   assert.deepEqual(state.outlook.buttons, {});

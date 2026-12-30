@@ -1,6 +1,6 @@
 {
   "name": "badgewatch",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Dev tooling for the BadgeWatch Chrome extension. The extension itself is in extension/ and has no build step.",
   "type": "module",

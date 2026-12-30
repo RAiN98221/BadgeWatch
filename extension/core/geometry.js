@@ -68,6 +68,37 @@ export function rescaleBox(box, from, to) {
   };
 }
 
+const sameSize = (a, b) => a.width === b.width && a.height === b.height;
+
+/**
+ * Where an area's box is on a stream of the given resolution: the marked box scaled to
+ * that resolution, at the place the icon was last found if it has moved along the Dock.
+ *
+ * @param area { box, streamSize, moved? } where moved is { x, y, size }
+ */
+export function effectiveBox(area, size) {
+  const box = rescaleBox(area.box, area.streamSize, size);
+  if (!area.moved) return box;
+  const exact = sameSize(area.moved.size, size);
+  const x = exact ? area.moved.x : Math.round((area.moved.x * size.width) / area.moved.size.width);
+  const y = exact ? area.moved.y : Math.round((area.moved.y * size.height) / area.moved.size.height);
+  return { ...box, x: clamp(x, 0, size.width - box.w), y: clamp(y, 0, size.height - box.h) };
+}
+
+/** How far along the Dock an icon is looked for, in box widths to each side. */
+const ROW_REACH = 6;
+/** How many pixels up or down the icon may have moved. */
+const ROW_SLACK = 4;
+
+/** The strip of the stream around a box in which a moved icon is looked for. */
+export function searchRow(box, size) {
+  const left = clamp(box.x - ROW_REACH * box.w, 0, size.width);
+  const right = clamp(box.x + (ROW_REACH + 1) * box.w, 0, size.width);
+  const top = clamp(box.y - ROW_SLACK, 0, size.height);
+  const bottom = clamp(box.y + box.h + ROW_SLACK, 0, size.height);
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+
 /** Why a box cannot be used as a watched area, or null if it can. */
 export function boxProblem(box) {
   if (box.w < MIN_BOX || box.h < MIN_BOX) return 'too-small';

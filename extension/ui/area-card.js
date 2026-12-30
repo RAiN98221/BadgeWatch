@@ -1,6 +1,6 @@
 // The card that shows one watched area, used by the popup and the detection window.
 import { AREAS } from '../core/settings.js';
-import { areaStatus } from '../core/status.js';
+import { areaStatus, metricRows } from '../core/status.js';
 
 function make(tag, properties = {}, children = []) {
   const element = Object.assign(document.createElement(tag), properties);
@@ -11,6 +11,15 @@ function make(tag, properties = {}, children = []) {
 function figure(image, caption) {
   const picture = image ? make('img', { className: 'crop', src: image, alt: caption }) : make('div', { className: 'crop' });
   return make('figure', {}, [picture, make('figcaption', { textContent: caption })]);
+}
+
+/** The numbers behind the status, shown next to the crops. */
+function metrics(latest) {
+  const list = make('dl', { className: 'metrics' });
+  for (const [term, value] of metricRows(latest.metrics, latest.state)) {
+    list.append(make('dt', { textContent: term }), make('dd', { textContent: value }));
+  }
+  return list;
 }
 
 function actionButton(label, action, areaId, enabled = true) {
@@ -46,7 +55,9 @@ function areaCard({ id, name }, model, { controls, tabFound }) {
   card.dataset.area = id;
 
   if (area) {
-    card.append(make('div', { className: 'crops' }, [figure(latest?.live, 'Live'), figure(area.idle, 'Idle look')]));
+    const crops = make('div', { className: 'crops' }, [figure(latest?.live, 'Live'), figure(area.idle, 'Idle look')]);
+    if (latest?.metrics && status.key !== 'none') crops.append(metrics(latest));
+    card.append(crops);
     if (status.detail) card.append(make('p', { className: 'hint warn', textContent: status.detail }));
     if (latest?.resized) {
       const now = `${latest.size.width}×${latest.size.height}`;

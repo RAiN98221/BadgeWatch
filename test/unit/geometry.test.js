@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_BOX, MIN_BOX, boxProblem, clientRectToStream, paintedRect, rescaleBox } from '../../extension/core/geometry.js';
+import {
+  MAX_BOX, MIN_BOX, boxProblem, clientRectToStream, effectiveBox, paintedRect, rescaleBox, searchRow,
+} from '../../extension/core/geometry.js';
 
 const HD = { width: 1920, height: 1080 };
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} should be about ${expected}`);
@@ -82,4 +84,31 @@ test('boxProblem', () => {
   assert.equal(boxProblem({ x: 0, y: 0, w: 80, h: MIN_BOX - 1 }), 'too-small');
   assert.equal(boxProblem({ x: 0, y: 0, w: MAX_BOX + 1, h: 80 }), 'too-large');
   assert.equal(boxProblem({ x: 0, y: 0, w: 80, h: MAX_BOX + 1 }), 'too-large');
+});
+
+const SMALL = { width: 1280, height: 720 };
+
+test('effectiveBox: the marked box, scaled to the current resolution', () => {
+  const area = { box: { x: 900, y: 990, w: 78, h: 78 }, streamSize: HD };
+  assert.deepEqual(effectiveBox(area, HD), area.box);
+  assert.deepEqual(effectiveBox(area, SMALL), { x: 600, y: 660, w: 52, h: 52 });
+});
+
+test('effectiveBox: follows the icon to where it was last found', () => {
+  const area = { box: { x: 900, y: 990, w: 78, h: 78 }, streamSize: HD, moved: { x: 939, y: 991, size: HD } };
+  assert.deepEqual(effectiveBox(area, HD), { x: 939, y: 991, w: 78, h: 78 });
+  // Found at one resolution, read at another: the place is scaled like the box.
+  assert.deepEqual(effectiveBox(area, SMALL), { x: 626, y: 661, w: 52, h: 52 });
+  const foundSmall = { ...area, moved: { x: 626, y: 661, size: SMALL } };
+  assert.deepEqual(effectiveBox(foundSmall, SMALL), { x: 626, y: 661, w: 52, h: 52 });
+  assert.deepEqual(effectiveBox(foundSmall, HD), { x: 939, y: 992, w: 78, h: 78 });
+  // A place that no longer fits on the screen is pulled back onto it.
+  const edge = { ...area, moved: { x: 1900, y: 1070, size: HD } };
+  assert.deepEqual(effectiveBox(edge, HD), { x: 1842, y: 1002, w: 78, h: 78 });
+});
+
+test('searchRow: a strip along the Dock around the box, kept on the screen', () => {
+  assert.deepEqual(searchRow({ x: 900, y: 990, w: 78, h: 78 }, HD), { x: 432, y: 986, w: 1014, h: 86 });
+  assert.deepEqual(searchRow({ x: 100, y: 1000, w: 78, h: 78 }, HD), { x: 0, y: 996, w: 646, h: 84 });
+  assert.deepEqual(searchRow({ x: 1800, y: 2, w: 78, h: 78 }, HD), { x: 1332, y: 0, w: 588, h: 84 });
 });

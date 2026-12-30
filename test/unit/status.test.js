@@ -1,21 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { areaStatus, checkInfoText, clock, streamInfoText } from '../../extension/core/status.js';
+import { areaStatus, checkInfoText, clock, metricRows, streamInfoText, toolbarBadge } from '../../extension/core/status.js';
 
 const area = { box: { x: 0, y: 0, w: 80, h: 80 } };
-const good = { area, enabled: true, watching: true, check: { tabProblem: null }, latest: { live: 'data:image/png;base64,AAAA' } };
+const good = { area, enabled: true, watching: true, check: { tabProblem: null }, latest: { live: 'data:image/png;base64,AAAA', state: 'idle' } };
 const label = (overrides) => areaStatus({ ...good, ...overrides }).label;
 
 test('areaStatus: the normal states', () => {
-  assert.deepEqual(areaStatus(good), { key: 'idle', label: 'Live' });
+  assert.deepEqual(areaStatus(good), { key: 'idle', label: 'Idle' });
+  assert.deepEqual(areaStatus({ ...good, latest: { state: 'badge' } }), { key: 'hit', label: 'Badge detected' });
+  const lost = areaStatus({ ...good, latest: { state: 'lost' } });
+  assert.equal(lost.key, 'lost');
+  assert.equal(lost.label, 'Icon not found');
+  assert.ok(lost.detail.length > 10);
   assert.deepEqual(areaStatus({ ...good, latest: undefined }), { key: 'none', label: 'Waiting' });
+  assert.deepEqual(areaStatus({ ...good, latest: { live: 'data:image/png;base64,AAAA' } }), { key: 'none', label: 'Waiting' }, 'read, not yet confirmed');
   assert.deepEqual(areaStatus({ ...good, area: undefined }), { key: 'none', label: 'Not marked' });
   assert.deepEqual(areaStatus({ ...good, watching: false }), { key: 'none', label: 'Paused' });
   assert.deepEqual(areaStatus({ ...good, enabled: false }), { key: 'none', label: 'Off' });
 });
 
 test('areaStatus: what wins when several things apply', () => {
-  const broken = { check: { tabProblem: 'missing' }, latest: { problem: 'no-stream' } };
+  const broken = { check: { tabProblem: 'missing' }, latest: { problem: 'no-stream', state: 'badge' } };
   assert.equal(label({ ...broken, area: undefined, watching: false, enabled: false }), 'Not marked');
   assert.equal(label({ ...broken, watching: false, enabled: false }), 'Paused');
   assert.equal(label({ ...broken, enabled: false }), 'Off');
@@ -35,6 +41,39 @@ test('areaStatus: problems carry an explanation', () => {
     assert.equal(status.label, expected);
     assert.ok(status.detail.length > 10);
   }
+});
+
+test('toolbarBadge sums up the areas that are marked and switched on', () => {
+  const settings = { watching: true, enabled: { teams: true, outlook: true } };
+  const areas = { teams: area, outlook: area };
+  const check = (teams, outlook, tabProblem = null) => ({ tabProblem, areas: { teams, outlook } });
+  const text = (model) => toolbarBadge(model).text;
+
+  assert.deepEqual(toolbarBadge({ settings, areas, check: check({ state: 'idle' }, { state: 'idle' }) }), { text: 'ON', color: '#067647' });
+  assert.deepEqual(toolbarBadge({ settings, areas, check: check({ state: 'idle' }, { state: 'badge' }) }), { text: '!', color: '#d92d20' });
+  assert.deepEqual(toolbarBadge({ settings, areas, check: check({ state: 'lost' }, { state: 'idle' }) }), { text: '?', color: '#b54708' });
+  assert.equal(text({ settings, areas, check: check({ state: 'lost' }, { state: 'badge' }) }), '!', 'a badge outranks a lost icon');
+  assert.equal(text({ settings, areas, check: check({ problem: 'no-stream' }, { state: 'idle' }) }), '?');
+  assert.equal(text({ settings, areas, check: check(undefined, undefined, 'missing') }), '?');
+  assert.equal(text({ settings, areas, check: check(undefined, { state: 'idle' }) }), 'ON', 'an area that is waiting for its first check');
+
+  // What is paused, switched off or not marked does not count.
+  assert.equal(text({ settings: { ...settings, watching: false }, areas, check: check({ state: 'badge' }, { state: 'badge' }) }), '');
+  const teamsOff = { watching: true, enabled: { teams: false, outlook: true } };
+  assert.equal(text({ settings: teamsOff, areas, check: check({ state: 'badge' }, { state: 'idle' }) }), 'ON');
+  assert.equal(text({ settings, areas: { outlook: area }, check: check({ state: 'lost' }, { state: 'idle' }) }), 'ON');
+  assert.equal(text({ settings, areas: {}, check: check(undefined, undefined, 'none') }), '');
+  assert.equal(text({ settings: { watching: true, enabled: { teams: false, outlook: false } }, areas, check: check() }), '');
+});
+
+test('metricRows shows the numbers behind a status', () => {
+  const metrics = { badgeArea: 0.0642, threshold: 0.018, iconMatch: 0.914 };
+  assert.deepEqual(metricRows(metrics, 'badge'), [['Red badge area', '6.4%'], ['Alerts at', '1.8%'], ['Icon match', '91%']]);
+  assert.deepEqual(metricRows({ badgeArea: 0, threshold: 0.006, iconMatch: 1 }, 'idle'), [
+    ['Red badge area', '0.0%'], ['Alerts at', '0.6%'], ['Icon match', '100%'],
+  ]);
+  // Without the icon, red in the box says nothing about a badge.
+  assert.deepEqual(metricRows({ badgeArea: 0.05, threshold: 0.018, iconMatch: 0.12 }, 'lost')[0], ['Red badge area', '–']);
 });
 
 test('clock shows local time of day', () => {

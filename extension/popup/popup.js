@@ -1,4 +1,5 @@
-import { MAX_INTERVAL, MIN_INTERVAL } from '../core/settings.js';
+import { badgeThreshold } from '../core/detect.js';
+import { MAX_INTERVAL, MAX_SENSITIVITY, MIN_INTERVAL, MIN_SENSITIVITY } from '../core/settings.js';
 import { tabLabel } from '../core/watched-tab.js';
 import { patchSettings } from '../shared/store.js';
 import { chooseWatchedTab, findWatchedTab } from '../shared/tabs.js';
@@ -15,6 +16,8 @@ const showTabButton = $('#showTab');
 const tabHint = $('#tabHint');
 const watchingSwitch = $('#watching');
 const intervalInput = $('#interval');
+const sensitivityInput = $('#sensitivity');
+const followDockSwitch = $('#followDock');
 
 let found = { status: 'none', tab: null, saved: null, open: [] };
 let model = null;
@@ -46,9 +49,20 @@ function drawTabPicker() {
   tabHint.hidden = !hint;
 }
 
+/** Says what a sensitivity step means: the share of the marked box a badge has to cover. */
+function drawSensitivityHint(step) {
+  const share = (badgeThreshold(step) * 100).toFixed(1);
+  $('#sensitivityHint').textContent = `A badge counts when it covers at least ${share}% of the marked box. Further right notices smaller badges.`;
+}
+
 function drawModel() {
   watchingSwitch.checked = model.settings.watching;
   if (document.activeElement !== intervalInput) intervalInput.value = model.settings.intervalSeconds;
+  if (document.activeElement !== sensitivityInput) {
+    sensitivityInput.value = model.settings.sensitivity;
+    drawSensitivityHint(model.settings.sensitivity);
+  }
+  followDockSwitch.checked = model.settings.followDock;
   drawAreaCards($('#areaCards'), model, { controls: true, tabFound: Boolean(found.tab) });
   $('#checkInfo').textContent = checkInfo(model);
 }
@@ -116,7 +130,9 @@ document.addEventListener('change', async (event) => {
   else if (target === intervalInput) {
     const settings = await patchSettings({ intervalSeconds: target.value });
     target.value = settings.intervalSeconds;
-  } else if (target === tabSelect) {
+  } else if (target === sensitivityInput) await patchSettings({ sensitivity: target.value });
+  else if (target === followDockSwitch) await patchSettings({ followDock: target.checked });
+  else if (target === tabSelect) {
     const tab = found.open.find((candidate) => String(candidate.id) === tabSelect.value);
     if (tab) await chooseWatchedTab(tab);
   }
@@ -131,8 +147,12 @@ showTabButton.addEventListener('click', async () => {
   }
 });
 
+sensitivityInput.addEventListener('input', () => drawSensitivityHint(Number(sensitivityInput.value)));
+
 intervalInput.min = MIN_INTERVAL;
 intervalInput.max = MAX_INTERVAL;
+sensitivityInput.min = MIN_SENSITIVITY;
+sensitivityInput.max = MAX_SENSITIVITY;
 await keepFresh(refresh);
 setInterval(() => {
   $('#checkInfo').textContent = checkInfo(model);

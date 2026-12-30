@@ -2,8 +2,9 @@
 //
 // Saved across restarts (local):
 //   watchedTab   the chosen tab                      written by pages and the worker (same value)
-//   settings     switches and the check interval     written by pages only
-//   areas        the marked boxes and idle looks     written by the background worker only
+//   settings     switches, check interval, detection written by pages only
+//   areas        the marked boxes, their idle looks  written by the background worker only
+//                and where each icon was last found
 // Lost on restart or extension reload (session):
 //   sessionId    marks the lifetime of tab ids
 //   check        the result of the last check        written by the background worker only

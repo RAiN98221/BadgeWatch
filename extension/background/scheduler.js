@@ -6,6 +6,7 @@
 // to wake the worker again if Chrome stopped it anyway. Long waits use the alarm alone.
 import { AREAS } from '../core/settings.js';
 import { getAreas, getCheck, getSavedTab, getSettings, setNextCheckAt } from '../shared/store.js';
+import { refreshToolbar } from './toolbar.js';
 import { runCheck, settled } from './watcher.js';
 
 const ALARM = 'check';
@@ -27,19 +28,11 @@ async function due() {
   await arm();
 }
 
-/**
- * Schedules the next check from the time of the last one, or cancels it when there is
- * nothing to watch. Safe to call at any time and any number of times.
- */
-export async function arm() {
-  const call = ++latestCall;
-  clearTimeout(timer);
-  timer = null;
-
-  await settled();
+/** Sets the timer and the alarm for the next check, unless a newer call has taken over. */
+async function schedule(call) {
   const interval = await intervalIfWatching();
   const { lastCheckAt } = await getCheck();
-  if (call !== latestCall) return; // a newer call is taking over
+  if (call !== latestCall) return;
 
   if (interval === null) {
     await Promise.all([chrome.alarms.clear(ALARM), setNextCheckAt(null)]);
@@ -52,6 +45,20 @@ export async function arm() {
     chrome.alarms.create(ALARM, { when: wait < SHORT_WAIT ? nextAt + ALARM_GRACE : nextAt }),
     setNextCheckAt(nextAt),
   ]);
+}
+
+/**
+ * Schedules the next check from the time of the last one, or cancels it when there is
+ * nothing to watch. Safe to call at any time and any number of times. It runs after every
+ * check and every change of the settings, so it also brings the toolbar button up to date.
+ */
+export async function arm() {
+  const call = ++latestCall;
+  clearTimeout(timer);
+  timer = null;
+
+  await settled();
+  await Promise.all([schedule(call), refreshToolbar()]);
 }
 
 /** Runs a check right away, then carries on with the normal schedule. */

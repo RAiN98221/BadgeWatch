@@ -34,6 +34,19 @@
   <span class="group">Teams badge <button data-step="teams" data-by="-1">−</button><output id="teamsCount"></output><button data-step="teams" data-by="1">+</button></span>
   <span class="group">Outlook badge <button data-step="outlook" data-by="-1">−</button><output id="outlookCount"></output><button data-step="outlook" data-by="1">+</button></span>
   <span class="group">Extra Dock apps <button data-step="extra" data-by="-1">−</button><output id="extraCount"></output><button data-step="extra" data-by="1">+</button></span>
+  <label>Mouse pointer on
+    <select id="pointer">
+      <option value="none">nothing</option>
+      <option value="teams">Teams</option>
+      <option value="outlook">Outlook</option>
+    </select></label>
+  <label>Window behind the Dock
+    <select id="backdrop">
+      <option value="none">none</option>
+      <option value="light">light</option>
+      <option value="dark">dark</option>
+      <option value="red">red</option>
+    </select></label>
   <button id="dockToggle"></button>
   <button id="fullscreen">Full screen</button>
 </header>
@@ -50,13 +63,14 @@
   };
   const BASE_DOCK = ['finder', 'safari', 'messages', 'teams', 'outlook', 'terminal', 'settings'];
   const BADGE_RED = '#ff3b30';
+  const BACKDROPS = { light: '#f2f3f5', dark: '#1e1f24', red: '#e0352b' };
   const FONT = 'system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
 
   const params = new URLSearchParams(location.search);
   const state = {
     mode: ['video', 'canvas', 'img'].includes(params.get('mode')) ? params.get('mode') : 'video',
     res: SIZES[params.get('res')] ? params.get('res') : '1080',
-    teams: 0, outlook: 0, extra: 0, dockHidden: false,
+    teams: 0, outlook: 0, extra: 0, dockHidden: false, pointer: 'none', backdrop: 'none',
   };
 
   const stage = document.querySelector('#stage');
@@ -109,6 +123,12 @@
     context.textAlign = 'right';
     context.fillText(new Date().toLocaleTimeString([], { hour12: false }), width - 14 * unit, 12 * unit);
 
+    // an app window that reaches down behind the Dock
+    if (BACKDROPS[state.backdrop]) {
+      context.fillStyle = BACKDROPS[state.backdrop];
+      context.fillRect(width * 0.12, height * 0.3, width * 0.76, height * 0.7);
+    }
+
     if (state.dockHidden) return;
     context.fillStyle = 'rgba(255,255,255,.28)';
     roundedRect(context, dock.x, dock.y, dock.w, dock.h, 18 * unit);
@@ -135,6 +155,22 @@
       context.font = `700 ${size * 0.26}px ${FONT}`;
       context.fillText(text, right - badgeWidth / 2, top + badgeHeight / 2 + size * 0.01);
     }
+
+    const pointed = icons.find((icon) => icon.id === state.pointer);
+    if (pointed) drawPointer(context, pointed.x + pointed.size * 0.45, pointed.y + pointed.size * 0.4, unit * 1.4);
+  }
+
+  /** The remote Mac's mouse arrow, with its tip at (x, y). */
+  function drawPointer(context, x, y, scale) {
+    const outline = [[0, 0], [0, 16], [4, 12.5], [7, 19], [9.5, 18], [6.5, 11.5], [11.5, 11.5]];
+    context.beginPath();
+    outline.forEach(([px, py], index) => context[index ? 'lineTo' : 'moveTo'](x + px * scale, y + py * scale));
+    context.closePath();
+    context.fillStyle = '#000';
+    context.fill();
+    context.lineWidth = scale;
+    context.strokeStyle = '#fff';
+    context.stroke();
   }
 
   function refreshImage() {
@@ -144,6 +180,8 @@
   function showControls() {
     document.querySelector('#mode').value = state.mode;
     document.querySelector('#res').value = state.res;
+    document.querySelector('#pointer').value = state.pointer;
+    document.querySelector('#backdrop').value = state.backdrop;
     for (const key of ['teams', 'outlook', 'extra']) document.querySelector(`#${key}Count`).textContent = state[key];
     document.querySelector('#dockToggle').textContent = state.dockHidden ? 'Show Dock' : 'Hide Dock';
   }
@@ -165,6 +203,8 @@
 
   document.querySelector('#mode').addEventListener('change', (event) => set({ mode: event.target.value }));
   document.querySelector('#res').addEventListener('change', (event) => set({ res: event.target.value }));
+  document.querySelector('#pointer').addEventListener('change', (event) => set({ pointer: event.target.value }));
+  document.querySelector('#backdrop').addEventListener('change', (event) => set({ backdrop: event.target.value }));
   document.querySelector('#dockToggle').addEventListener('click', () => set({ dockHidden: !state.dockHidden }));
   document.querySelector('#fullscreen').addEventListener('click', () => stage.requestFullscreen());
   document.addEventListener('click', (event) => {
