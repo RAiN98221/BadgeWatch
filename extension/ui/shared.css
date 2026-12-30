@@ -1,0 +1,27 @@
+/* Shared look for BadgeWatch pages, taken from the approved mockup. */
+:root {
+  --ink: #1d2129; --muted: #667085; --line: #dfe3e8; --card: #fff; --wash: #f5f6f8;
+  --red: #d92d20; --amber: #93370d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--card); color: var(--ink); font: 13px/1.45 system-ui, "Segoe UI", sans-serif; }
+button, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+.logo { width: 16px; height: 16px; border-radius: 5px; background: var(--ink); position: relative; display: inline-block; flex: none; }
+.logo::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); border: 1.5px solid #fff; }
+
+.popup { width: 372px; }
+.pp-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 700; }
+.pp-body { padding: 4px 14px 14px; }
+
+.field > label { display: block; font-weight: 600; margin-bottom: 4px; }
+.row { display: flex; gap: 8px; align-items: center; }
+select { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; min-width: 0; text-overflow: ellipsis; }
+.row select { flex: 1; }
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+.btn:hover:enabled { background: var(--wash); }
+.btn:disabled { opacity: .5; cursor: default; }
+.hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.hint.warn { color: var(--amber); }
