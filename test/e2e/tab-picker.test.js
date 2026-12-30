@@ -1,41 +1,15 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { launch, popupState } from './harness.js';
+import { chooseTab as choose, pickerState as popupState, scenario } from './harness.js';
 
 const REMOTE = 'Remote screen (test page)';
 const NOTES = 'Project notes (test page)';
-
-/** Runs one scenario in its own Chrome, and fails it if any page logged an error. */
-function scenario(name, run) {
-  test(name, async () => {
-    const chrome = await launch();
-    try {
-      await run(chrome);
-      assert.deepEqual(chrome.problems, [], 'no page should log an error');
-    } finally {
-      await chrome.close();
-    }
-  });
-}
-
-/** Picks the tab whose label starts with `title`, and waits for the popup to take it. */
-async function choose(popup, title) {
-  const value = await popup.evaluate((wanted) => {
-    const option = [...document.querySelectorAll('#tabSelect option')].find((o) => o.textContent.startsWith(wanted));
-    return option?.value ?? null;
-  }, title);
-  assert.ok(value, `"${title}" should be in the tab list`);
-  await popup.select('#tabSelect', value);
-  await popup.waitForFunction(() => !document.querySelector('#showTab').disabled);
-  return Number(value);
-}
 
 const savedTab = (popup) => popup.evaluate(async () => (await chrome.storage.local.get('watchedTab')).watchedTab ?? null);
 const isActive = (popup, tabId) => popup.evaluate(async (id) => (await chrome.tabs.get(id)).active, tabId);
 
 scenario('first run lists the open web pages and asks for a choice', async (chrome) => {
-  await chrome.open(chrome.pageUrl('remote'));
-  await chrome.open(chrome.pageUrl('notes'));
+  await chrome.open(chrome.testPageUrl('remote'));
+  await chrome.open(chrome.testPageUrl('notes'));
   const popup = await chrome.openPopup();
 
   assert.equal(await popup.title(), 'BadgeWatch');
@@ -60,8 +34,8 @@ scenario('with no web pages open the picker is disabled', async (chrome) => {
 });
 
 scenario('the chosen tab is remembered when the popup is reopened', async (chrome) => {
-  await chrome.open(chrome.pageUrl('remote'));
-  await chrome.open(chrome.pageUrl('notes'));
+  await chrome.open(chrome.testPageUrl('remote'));
+  await chrome.open(chrome.testPageUrl('notes'));
   let popup = await chrome.openPopup();
   const tabId = await choose(popup, REMOTE);
 
@@ -70,7 +44,7 @@ scenario('the chosen tab is remembered when the popup is reopened', async (chrom
   assert.equal(state.hint, null);
   const saved = await savedTab(popup);
   assert.equal(saved.tabId, tabId);
-  assert.equal(saved.url, chrome.pageUrl('remote'));
+  assert.equal(saved.url, chrome.testPageUrl('remote'));
   assert.equal(saved.title, REMOTE);
 
   await popup.close();
@@ -82,8 +56,8 @@ scenario('the chosen tab is remembered when the popup is reopened', async (chrom
 });
 
 scenario('"Show tab" brings the chosen tab to the front', async (chrome) => {
-  await chrome.open(chrome.pageUrl('remote'));
-  await chrome.open(chrome.pageUrl('notes'));
+  await chrome.open(chrome.testPageUrl('remote'));
+  await chrome.open(chrome.testPageUrl('notes'));
   const popup = await chrome.openPopup();
   const tabId = await choose(popup, REMOTE);
   assert.equal(await isActive(popup, tabId), false, 'the chosen tab starts in the background');
@@ -93,8 +67,8 @@ scenario('"Show tab" brings the chosen tab to the front', async (chrome) => {
 });
 
 scenario('the choice survives reloading the extension', async (chrome) => {
-  await chrome.open(chrome.pageUrl('remote'));
-  await chrome.open(chrome.pageUrl('notes'));
+  await chrome.open(chrome.testPageUrl('remote'));
+  await chrome.open(chrome.testPageUrl('notes'));
   let popup = await chrome.openPopup();
   const tabId = await choose(popup, NOTES);
 
@@ -114,8 +88,8 @@ scenario('the choice survives reloading the extension', async (chrome) => {
 });
 
 scenario('a closed tab is reported, and the choice has to be made again', async (chrome) => {
-  const remote = await chrome.open(chrome.pageUrl('remote'));
-  await chrome.open(chrome.pageUrl('notes'));
+  const remote = await chrome.open(chrome.testPageUrl('remote'));
+  await chrome.open(chrome.testPageUrl('notes'));
   let popup = await chrome.openPopup();
   await choose(popup, REMOTE);
   await popup.close();
@@ -136,13 +110,13 @@ scenario('a closed tab is reported, and the choice has to be made again', async 
 });
 
 scenario('a tab reopened at the same address is picked up again', async (chrome) => {
-  const remote = await chrome.open(chrome.pageUrl('remote'));
-  await chrome.open(chrome.pageUrl('notes'));
+  const remote = await chrome.open(chrome.testPageUrl('remote'));
+  await chrome.open(chrome.testPageUrl('notes'));
   let popup = await chrome.openPopup();
   const oldId = await choose(popup, REMOTE);
   await popup.close();
   await remote.close();
-  await chrome.open(chrome.pageUrl('remote'));
+  await chrome.open(chrome.testPageUrl('remote'));
 
   popup = await chrome.openPopup();
   const state = await popupState(popup);
@@ -150,11 +124,11 @@ scenario('a tab reopened at the same address is picked up again', async (chrome)
   assert.equal(state.hint, null);
   const saved = await savedTab(popup);
   assert.notEqual(saved.tabId, oldId);
-  assert.equal(saved.url, chrome.pageUrl('remote'));
+  assert.equal(saved.url, chrome.testPageUrl('remote'));
 });
 
 scenario('"Show tab" on a tab closed meanwhile reports it instead of failing', async (chrome) => {
-  const remote = await chrome.open(chrome.pageUrl('remote'));
+  const remote = await chrome.open(chrome.testPageUrl('remote'));
   const popup = await chrome.openPopup();
   await choose(popup, REMOTE);
   await remote.close();

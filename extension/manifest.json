@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BadgeWatch",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Watches app icons on a remote screen shown in a Chrome tab and alerts when a badge appears.",
   "minimum_chrome_version": "120",
   "icons": {
@@ -18,5 +18,10 @@
       "32": "icons/icon32.png"
     }
   },
-  "permissions": ["tabs", "storage"]
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "permissions": ["tabs", "storage", "scripting", "alarms"],
+  "host_permissions": ["<all_urls>"]
 }

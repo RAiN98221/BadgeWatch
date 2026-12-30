@@ -1,4 +1,4 @@
-// A small static file server for test pages, bound to this machine only.
+// A small static file server for the demo page and the test pages, bound to this machine only.
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -9,12 +9,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 export async function startServer(root, port = 0) {
   const base = path.resolve(root);
   const server = http.createServer(async (request, response) => {
-    const { pathname } = new URL(request.url, 'http://localhost');
+    let { pathname } = new URL(request.url, 'http://localhost');
     if (pathname === '/favicon.ico') {
-      // Chrome asks for this on every page; the test pages have none.
+      // Chrome asks for this on every page; these pages have none.
       response.writeHead(204).end();
       return;
     }
+    if (pathname.endsWith('/')) pathname += 'index.html';
     try {
       const file = path.join(base, decodeURIComponent(pathname));
       if (!file.startsWith(base + path.sep)) {

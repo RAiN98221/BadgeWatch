@@ -1,80 +1,139 @@
-import { resolveWatchedTab, sameSaved, savedFrom, tabLabel, watchableTabs } from '../core/watched-tab.js';
+import { MAX_INTERVAL, MIN_INTERVAL } from '../core/settings.js';
+import { tabLabel } from '../core/watched-tab.js';
+import { patchSettings } from '../shared/store.js';
+import { chooseWatchedTab, findWatchedTab } from '../shared/tabs.js';
+import { drawAreaCards } from '../ui/area-card.js';
+import { checkInfo, keepFresh, loadModel, request, saveScreenshot } from '../ui/model.js';
 
-const SAVED_KEY = 'watchedTab';
-const SESSION_KEY = 'sessionId';
+const DETECTION_URL = chrome.runtime.getURL('detection/detection.html');
+// True when this page is the toolbar popup, which should get out of the way for marking.
+const IS_TOOLBAR_POPUP = chrome.extension.getViews({ type: 'popup' }).includes(window);
 
-const tabSelect = document.querySelector('#tabSelect');
-const showTabButton = document.querySelector('#showTab');
-const tabHint = document.querySelector('#tabHint');
+const $ = (selector) => document.querySelector(selector);
+const tabSelect = $('#tabSelect');
+const showTabButton = $('#showTab');
+const tabHint = $('#tabHint');
+const watchingSwitch = $('#watching');
+const intervalInput = $('#interval');
 
-let openTabs = [];
-let sessionId = '';
+let found = { status: 'none', tab: null, saved: null, open: [] };
+let model = null;
+let drawnPicker = '';
 
-/** An id that lasts as long as tab ids do: until Chrome restarts or the extension reloads. */
-async function currentSessionId() {
-  const stored = await chrome.storage.session.get(SESSION_KEY);
-  if (stored[SESSION_KEY]) return stored[SESSION_KEY];
-  const fresh = crypto.randomUUID();
-  await chrome.storage.session.set({ [SESSION_KEY]: fresh });
-  return fresh;
-}
+function drawTabPicker() {
+  let hint = null;
+  if (found.status === 'none') hint = { text: 'Pick the tab that shows your PiKVM remote screen.' };
+  if (found.status === 'missing') {
+    const name = found.saved.title ? `"${found.saved.title}"` : 'The tab you chose';
+    hint = { text: `${name} is no longer open. Pick the tab again.`, warn: true };
+  }
+  const options = found.open.map((tab) => [String(tab.id), tabLabel(tab)]);
 
-function chosenTab() {
-  return openTabs.find((tab) => String(tab.id) === tabSelect.value) ?? null;
-}
+  // Redrawn only when something changed, so that an open dropdown is not closed by a check.
+  const drawing = JSON.stringify([options, found.tab?.id, hint]);
+  if (drawing === drawnPicker) return;
+  drawnPicker = drawing;
 
-function draw(chosen, hint) {
-  const placeholder = new Option(openTabs.length ? 'Choose a tab…' : 'No web pages are open', '');
+  const placeholder = new Option(options.length ? 'Choose a tab…' : 'No web pages are open', '');
   placeholder.disabled = true;
   placeholder.hidden = true;
-  tabSelect.replaceChildren(placeholder, ...openTabs.map((tab) => new Option(tabLabel(tab), String(tab.id))));
-  tabSelect.value = chosen ? String(chosen.id) : '';
-  tabSelect.disabled = openTabs.length === 0;
-  showTabButton.disabled = !chosen;
+  tabSelect.replaceChildren(placeholder, ...options.map(([value, label]) => new Option(label, value)));
+  tabSelect.value = found.tab ? String(found.tab.id) : '';
+  tabSelect.disabled = options.length === 0;
+  showTabButton.disabled = !found.tab;
   tabHint.textContent = hint?.text ?? '';
   tabHint.classList.toggle('warn', Boolean(hint?.warn));
   tabHint.hidden = !hint;
 }
 
-async function refresh() {
-  const [tabs, stored] = await Promise.all([chrome.tabs.query({}), chrome.storage.local.get(SAVED_KEY)]);
-  openTabs = watchableTabs(tabs);
-  const saved = stored[SAVED_KEY] ?? null;
-  const { status, tab } = resolveWatchedTab(saved, openTabs, saved?.sessionId === sessionId);
-
-  if (tab) {
-    // Keep the stored id, address and title current, so the tab can be found again later.
-    const current = savedFrom(tab, sessionId);
-    if (!sameSaved(saved, current)) await chrome.storage.local.set({ [SAVED_KEY]: current });
-  }
-
-  let hint = null;
-  if (status === 'none') hint = { text: 'Pick the tab that shows your PiKVM remote screen.' };
-  if (status === 'missing') {
-    const name = saved.title ? `"${saved.title}"` : 'The tab you chose';
-    hint = { text: `${name} is no longer open. Pick the tab again.`, warn: true };
-  }
-  draw(tab, hint);
+function drawModel() {
+  watchingSwitch.checked = model.settings.watching;
+  if (document.activeElement !== intervalInput) intervalInput.value = model.settings.intervalSeconds;
+  drawAreaCards($('#areaCards'), model, { controls: true, tabFound: Boolean(found.tab) });
+  $('#checkInfo').textContent = checkInfo(model);
 }
 
-tabSelect.addEventListener('change', async () => {
-  const tab = chosenTab();
-  if (!tab) return;
-  await chrome.storage.local.set({ [SAVED_KEY]: savedFrom(tab, sessionId) });
-  await refresh();
+async function refresh() {
+  [found, model] = await Promise.all([findWatchedTab(), loadModel()]);
+  drawTabPicker();
+  drawModel();
+}
+
+async function showTab(tab) {
+  const shown = await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows.update(shown.windowId, { focused: true });
+}
+
+async function openDetectionWindow() {
+  const existing = (await chrome.tabs.query({})).find((tab) => tab.url === DETECTION_URL);
+  if (existing) await showTab(existing);
+  else await chrome.windows.create({ url: DETECTION_URL, type: 'popup', width: 440, height: 560 });
+}
+
+/** Shows why something the user asked for did not happen, or clears the note. */
+function notify(text = '') {
+  $('#notice').textContent = text;
+  $('#notice').hidden = !text;
+}
+
+const ACTIONS = {
+  'check-now': () => request('check-now'),
+  'open-detection': openDetectionWindow,
+  'save-shot': (areaId) => saveScreenshot(areaId, model.check.areas[areaId]?.live),
+  async recapture(areaId) {
+    const reply = await request('recapture-idle', { areaId });
+    if (!reply?.ok) notify('The idle look was not changed: BadgeWatch could not read the remote screen on the watched tab.');
+  },
+  async mark(areaId) {
+    const reply = await request('mark', { areaId });
+    if (!reply?.ok) notify('Marking could not start: BadgeWatch cannot reach the watched tab. Reload that tab and try again.');
+    else if (IS_TOOLBAR_POPUP) window.close();
+  },
+};
+
+document.addEventListener('click', async (event) => {
+  const view = event.target.closest('[data-view]');
+  if (view) {
+    for (const button of document.querySelectorAll('[data-view]')) button.classList.toggle('on', button === view);
+    for (const body of document.querySelectorAll('[data-body]')) body.hidden = body.dataset.body !== view.dataset.view;
+    return;
+  }
+  const button = event.target.closest('[data-action]');
+  if (!button) return;
+  button.disabled = true;
+  notify();
+  try {
+    await ACTIONS[button.dataset.action](button.dataset.area);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.addEventListener('change', async (event) => {
+  const target = event.target;
+  if (target === watchingSwitch) await patchSettings({ watching: target.checked });
+  else if (target.dataset.areaToggle) await patchSettings({ enabled: { [target.dataset.areaToggle]: target.checked } });
+  else if (target === intervalInput) {
+    const settings = await patchSettings({ intervalSeconds: target.value });
+    target.value = settings.intervalSeconds;
+  } else if (target === tabSelect) {
+    const tab = found.open.find((candidate) => String(candidate.id) === tabSelect.value);
+    if (tab) await chooseWatchedTab(tab);
+  }
 });
 
 showTabButton.addEventListener('click', async () => {
-  const tab = chosenTab();
-  if (!tab) return;
   try {
-    const shown = await chrome.tabs.update(tab.id, { active: true });
-    await chrome.windows.update(shown.windowId, { focused: true });
+    await showTab(found.tab);
   } catch {
     // The tab was closed while the popup was open; show the current state instead.
     await refresh();
   }
 });
 
-sessionId = await currentSessionId();
-await refresh();
+intervalInput.min = MIN_INTERVAL;
+intervalInput.max = MAX_INTERVAL;
+await keepFresh(refresh);
+setInterval(() => {
+  $('#checkInfo').textContent = checkInfo(model);
+}, 1000);

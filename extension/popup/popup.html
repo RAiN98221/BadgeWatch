@@ -8,8 +8,14 @@
 <body class="popup">
   <header class="pp-head">
     <div class="brand"><span class="logo"></span>BadgeWatch</div>
+    <label class="switch"><span>Watching</span><input type="checkbox" id="watching"><span class="track"></span></label>
   </header>
-  <main class="pp-body">
+  <nav class="pp-tabs">
+    <button type="button" data-view="watch" class="on">Watch</button>
+    <button type="button" data-view="settings">Settings</button>
+  </nav>
+
+  <main class="pp-body" data-body="watch">
     <div class="field">
       <label for="tabSelect">Tab to watch</label>
       <div class="row">
@@ -18,7 +24,24 @@
       </div>
       <p class="hint" id="tabHint" hidden></p>
     </div>
+    <h3>Watched areas</h3>
+    <div id="areaCards"></div>
+    <p class="hint warn" id="notice" hidden></p>
+    <div class="pp-foot">
+      <span id="checkInfo"></span>
+      <button class="btn small" type="button" data-action="check-now">Check now</button>
+    </div>
+    <button class="linkbtn" type="button" data-action="open-detection">Open detection window</button>
   </main>
+
+  <section class="pp-body" data-body="settings" hidden>
+    <h3>Detection</h3>
+    <div class="set-row">
+      <label for="interval">Check every</label>
+      <span><input type="number" id="interval"> seconds</span>
+    </div>
+  </section>
+
   <script type="module" src="popup.js"></script>
 </body>
 </html>

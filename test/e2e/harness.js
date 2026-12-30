@@ -1,17 +1,19 @@
-// Starts real Chrome with the BadgeWatch extension loaded, plus a local server for test pages.
+// Starts real Chrome with the BadgeWatch extension loaded, plus a local server for the
+// demo page and the test pages.
+import assert from 'node:assert/strict';
 import path from 'node:path';
+import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { findChrome } from '../../tools/chrome.js';
-import { startServer } from '../server.js';
+import { startServer } from '../../tools/static-server.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Set BADGEWATCH_EXTENSION_DIR to test a copy of the extension kept somewhere else.
-const EXTENSION_DIR = process.env.BADGEWATCH_EXTENSION_DIR || path.join(HERE, '..', '..', 'extension');
-const PAGES_DIR = path.join(HERE, 'pages');
+const EXTENSION_DIR = process.env.BADGEWATCH_EXTENSION_DIR || path.join(REPO_DIR, 'extension');
 
 export async function launch() {
-  const server = await startServer(PAGES_DIR);
+  const server = await startServer(REPO_DIR);
   const browser = await puppeteer.launch({
     executablePath: findChrome(),
     headless: true,
@@ -19,25 +21,44 @@ export async function launch() {
     enableExtensions: true,
   });
   const extension = await browser.installExtension(EXTENSION_DIR);
-  const popupUrl = `chrome-extension://${extension.id}/popup/popup.html`;
+  const pageUrl = (file) => `chrome-extension://${extension.id}/${file}`;
   const problems = [];
 
-  /** Opens a page and records anything it logs as an error. */
+  /** Records anything a page logs as an error. */
+  function watch(page, name) {
+    page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`));
+    page.on('console', (message) => {
+      if (message.type() === 'error') problems.push(`${name}: ${message.text()}`);
+    });
+  }
+
   async function open(url) {
     const page = await browser.newPage();
-    page.on('pageerror', (error) => problems.push(`${url}: ${error.message}`));
-    page.on('console', (message) => {
-      if (message.type() === 'error') problems.push(`${url}: ${message.text()}`);
-    });
+    watch(page, url);
     await page.goto(url, { waitUntil: 'load' });
     return page;
   }
 
   /** Opens the popup page in a tab and waits until it has drawn its tab list. */
   async function openPopup() {
-    const page = await open(popupUrl);
+    const page = await open(pageUrl('popup/popup.html'));
     await page.waitForSelector('#tabSelect option');
     return page;
+  }
+
+  /** Waits for an extension page that the extension opened itself, such as the detection window. */
+  async function waitForExtensionPage(file) {
+    const target = await browser.waitForTarget((candidate) => candidate.url() === pageUrl(file));
+    const page = await target.asPage();
+    watch(page, file);
+    return page;
+  }
+
+  /** Stops the background worker, as Chrome does when it has been idle. */
+  async function stopWorker() {
+    const target = await browser.waitForTarget((candidate) => candidate.type() === 'service_worker');
+    const worker = await target.worker();
+    await worker.close();
   }
 
   /**
@@ -54,8 +75,11 @@ export async function launch() {
     problems,
     open,
     openPopup,
+    waitForExtensionPage,
+    stopWorker,
     reloadExtension,
-    pageUrl: (name) => `${server.origin}/${name}.html`,
+    testPageUrl: (name) => `${server.origin}/test/e2e/pages/${name}.html`,
+    demoUrl: (query = '') => `${server.origin}/demo/index.html${query}`,
     async close() {
       await browser.close();
       await server.close();
@@ -63,8 +87,20 @@ export async function launch() {
   };
 }
 
-/** What the popup currently shows. */
-export function popupState(popup) {
+/** Picks the tab whose label starts with `title` in the popup, and waits for the popup to take it. */
+export async function chooseTab(popup, title) {
+  const value = await popup.evaluate((wanted) => {
+    const option = [...document.querySelectorAll('#tabSelect option')].find((o) => o.textContent.startsWith(wanted));
+    return option?.value ?? null;
+  }, title);
+  if (!value) throw new Error(`"${title}" is not in the tab list`);
+  await popup.select('#tabSelect', value);
+  await popup.waitForFunction(() => !document.querySelector('#showTab').disabled);
+  return Number(value);
+}
+
+/** What the popup's tab picker currently shows. */
+export function pickerState(popup) {
   return popup.evaluate(() => {
     const select = document.querySelector('#tabSelect');
     const hint = document.querySelector('#tabHint');
@@ -77,4 +113,41 @@ export function popupState(popup) {
       hintWarns: hint.classList.contains('warn'),
     };
   });
+}
+
+/** Everything the extension has stored, read through one of its pages. */
+export function stored(extensionPage) {
+  return extensionPage.evaluate(async () => ({
+    ...(await chrome.storage.local.get(null)),
+    ...(await chrome.storage.session.get(null)),
+  }));
+}
+
+/** Runs one scenario in its own Chrome, and fails it if any page logged an error. */
+export function scenario(name, run) {
+  test(name, async () => {
+    const chrome = await launch();
+    try {
+      await run(chrome);
+      assert.deepEqual(chrome.problems, [], 'no page should log an error');
+    } finally {
+      await chrome.close();
+    }
+  });
+}
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Reads a value again and again until `done` accepts it, and returns it. Polling from
+ * here, not inside the page, keeps working while the page's tab is hidden.
+ */
+export async function until(read, done, { timeout = 10_000, what = 'the expected state' } = {}) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const value = await read();
+    if (done(value)) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}. Last value: ${JSON.stringify(value)?.slice(0, 400)}`);
+    await sleep(100);
+  }
 }

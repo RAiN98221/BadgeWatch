@@ -1,12 +1,13 @@
 {
   "name": "badgewatch",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Dev tooling for the BadgeWatch Chrome extension. The extension itself is in extension/ and has no build step.",
   "type": "module",
   "scripts": {
     "test": "node --test \"test/unit/**/*.test.js\"",
     "test:e2e": "node --test \"test/e2e/**/*.test.js\"",
+    "demo": "node tools/demo.js",
     "icons": "node tools/make-icons.js"
   },
   "devDependencies": {

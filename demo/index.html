@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BadgeWatch demo – fake remote Mac</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: #111; color: #fff; font: 13px/1.4 system-ui, "Segoe UI", sans-serif; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 16px; background: #1d2129; }
+  .bar .title span { display: block; color: #b9c0cc; font-size: 12px; }
+  .bar label, .bar .group { display: inline-flex; gap: 6px; align-items: center; }
+  .bar button, .bar select { font: inherit; color: #fff; background: #343a46; border: 1px solid #4a5160; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+  .bar button:hover { background: #454c5a; }
+  .bar output { min-width: 1.5em; text-align: center; font-variant-numeric: tabular-nums; }
+  .stage { flex: 1; min-height: 0; position: relative; background: #000; }
+  .stage > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="title"><strong>BadgeWatch demo</strong>
+    <span>A fake remote Mac, standing in for the PiKVM tab. Nothing here is real.</span></div>
+  <label>Shown as
+    <select id="mode">
+      <option value="video">video (like WebRTC)</option>
+      <option value="canvas">canvas (like direct H.264)</option>
+      <option value="img">image (like MJPEG)</option>
+    </select></label>
+  <label>Resolution
+    <select id="res">
+      <option value="1080">1920×1080</option>
+      <option value="720">1280×720</option>
+    </select></label>
+  <span class="group">Teams badge <button data-step="teams" data-by="-1">−</button><output id="teamsCount"></output><button data-step="teams" data-by="1">+</button></span>
+  <span class="group">Outlook badge <button data-step="outlook" data-by="-1">−</button><output id="outlookCount"></output><button data-step="outlook" data-by="1">+</button></span>
+  <span class="group">Extra Dock apps <button data-step="extra" data-by="-1">−</button><output id="extraCount"></output><button data-step="extra" data-by="1">+</button></span>
+  <button id="dockToggle"></button>
+  <button id="fullscreen">Full screen</button>
+</header>
+<main class="stage" id="stage"></main>
+
+<script>
+(() => {
+  'use strict';
+  const SIZES = { 1080: { width: 1920, height: 1080 }, 720: { width: 1280, height: 720 } };
+  const TILES = {
+    finder: ['#2f9bf0', '#fff', 'F'], safari: ['#f3f4f6', '#2f6fed', 'S'], messages: ['#2fb36b', '#fff', 'M'],
+    teams: ['#5b5fc7', '#fff', 'T'], outlook: ['#0f6cbd', '#fff', 'O'], terminal: ['#1d2129', '#fff', '>_'],
+    settings: ['#7a8394', '#fff', 'P'], extra: ['#8a93a3', '#fff', '+'],
+  };
+  const BASE_DOCK = ['finder', 'safari', 'messages', 'teams', 'outlook', 'terminal', 'settings'];
+  const BADGE_RED = '#ff3b30';
+  const FONT = 'system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+
+  const params = new URLSearchParams(location.search);
+  const state = {
+    mode: ['video', 'canvas', 'img'].includes(params.get('mode')) ? params.get('mode') : 'video',
+    res: SIZES[params.get('res')] ? params.get('res') : '1080',
+    teams: 0, outlook: 0, extra: 0, dockHidden: false,
+  };
+
+  const stage = document.querySelector('#stage');
+  const scene = document.createElement('canvas'); // the fake Mac is always drawn here
+  scene.id = 'stream-canvas';
+  const video = Object.assign(document.createElement('video'), { id: 'stream-video', muted: true, autoplay: true, playsInline: true });
+  const image = Object.assign(document.createElement('img'), { id: 'stream-image', alt: 'Fake remote Mac' });
+  const shown = { video, canvas: scene, img: image };
+
+  /** Where everything in the Dock sits, in stream pixels. */
+  function layout() {
+    const { width, height } = SIZES[state.res];
+    const unit = height / 1080;
+    const size = Math.round(64 * unit);
+    const gap = Math.round(14 * unit);
+    const pad = Math.round(12 * unit);
+    const ids = [...Array(state.extra).fill('extra'), ...BASE_DOCK];
+    const dockWidth = ids.length * size + (ids.length - 1) * gap + 2 * pad;
+    const dock = { x: Math.round((width - dockWidth) / 2), y: height - Math.round(10 * unit) - size - 2 * pad, w: dockWidth, h: size + 2 * pad };
+    const icons = ids.map((id, index) => ({ id, x: dock.x + pad + index * (size + gap), y: dock.y + pad, size }));
+    return { width, height, unit, dock, icons };
+  }
+
+  function roundedRect(context, x, y, w, h, radius) {
+    context.beginPath();
+    context.roundRect(x, y, w, h, radius);
+    context.fill();
+  }
+
+  function draw() {
+    const { width, height, unit, dock, icons } = layout();
+    if (scene.width !== width || scene.height !== height) Object.assign(scene, { width, height });
+    const context = scene.getContext('2d');
+
+    const sky = context.createLinearGradient(0, 0, width, height);
+    sky.addColorStop(0, '#27407a');
+    sky.addColorStop(0.45, '#6a4fa3');
+    sky.addColorStop(1, '#d98a6a');
+    context.fillStyle = sky;
+    context.fillRect(0, 0, width, height);
+
+    // menu bar, with a clock that changes every second so that frames keep changing
+    context.fillStyle = 'rgba(20,24,34,.45)';
+    context.fillRect(0, 0, width, 24 * unit);
+    context.fillStyle = '#fff';
+    context.textBaseline = 'middle';
+    context.textAlign = 'left';
+    context.font = `${13 * unit}px ${FONT}`;
+    context.fillText('Finder    File    Edit    View    Go', 14 * unit, 12 * unit);
+    context.textAlign = 'right';
+    context.fillText(new Date().toLocaleTimeString([], { hour12: false }), width - 14 * unit, 12 * unit);
+
+    if (state.dockHidden) return;
+    context.fillStyle = 'rgba(255,255,255,.28)';
+    roundedRect(context, dock.x, dock.y, dock.w, dock.h, 18 * unit);
+
+    for (const { id, x, y, size } of icons) {
+      const [fill, ink, glyph] = TILES[id];
+      context.fillStyle = fill;
+      roundedRect(context, x, y, size, size, size * 0.22);
+      context.fillStyle = ink;
+      context.textAlign = 'center';
+      context.font = `700 ${size * 0.42}px ${FONT}`;
+      context.fillText(glyph, x + size / 2, y + size / 2 + size * 0.02);
+
+      const count = state[id];
+      if (!count) continue;
+      const text = String(count);
+      const badgeHeight = size * 0.4;
+      const badgeWidth = Math.max(badgeHeight, badgeHeight * 0.55 + text.length * size * 0.15);
+      const right = x + size + size * 0.12;
+      const top = y - size * 0.12;
+      context.fillStyle = BADGE_RED;
+      roundedRect(context, right - badgeWidth, top, badgeWidth, badgeHeight, badgeHeight / 2);
+      context.fillStyle = '#fff';
+      context.font = `700 ${size * 0.26}px ${FONT}`;
+      context.fillText(text, right - badgeWidth / 2, top + badgeHeight / 2 + size * 0.01);
+    }
+  }
+
+  function refreshImage() {
+    if (state.mode === 'img') image.src = scene.toDataURL('image/png');
+  }
+
+  function showControls() {
+    document.querySelector('#mode').value = state.mode;
+    document.querySelector('#res').value = state.res;
+    for (const key of ['teams', 'outlook', 'extra']) document.querySelector(`#${key}Count`).textContent = state[key];
+    document.querySelector('#dockToggle').textContent = state.dockHidden ? 'Show Dock' : 'Hide Dock';
+  }
+
+  function set(patch) {
+    const modeChanged = patch.mode && patch.mode !== state.mode;
+    Object.assign(state, patch);
+    draw();
+    if (modeChanged || !stage.firstElementChild) {
+      stage.replaceChildren(shown[state.mode]);
+      if (state.mode === 'video') {
+        video.srcObject ??= scene.captureStream(15);
+        video.play().catch(() => {});
+      }
+    }
+    refreshImage();
+    showControls();
+  }
+
+  document.querySelector('#mode').addEventListener('change', (event) => set({ mode: event.target.value }));
+  document.querySelector('#res').addEventListener('change', (event) => set({ res: event.target.value }));
+  document.querySelector('#dockToggle').addEventListener('click', () => set({ dockHidden: !state.dockHidden }));
+  document.querySelector('#fullscreen').addEventListener('click', () => stage.requestFullscreen());
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-step]');
+    if (!button) return;
+    const key = button.dataset.step;
+    const limit = key === 'extra' ? 6 : 999;
+    set({ [key]: Math.min(limit, Math.max(0, state[key] + Number(button.dataset.by))) });
+  });
+
+  // A timer, not animation frames, so that the picture keeps changing while the tab is hidden.
+  setInterval(() => {
+    draw();
+    refreshImage();
+  }, 250);
+  set({});
+
+  // For the browser tests.
+  window.demo = {
+    state,
+    set,
+    layout,
+    /** The stream element that is currently shown. */
+    element: () => shown[state.mode],
+  };
+})();
+</script>
+</body>
+</html>
