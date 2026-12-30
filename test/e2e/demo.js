@@ -31,49 +31,50 @@ export async function openDemo(chrome, { mode = 'video', res = '1080', viewport 
   return { demo, popup };
 }
 
-const near = (colour, wanted) => wanted.every((channel, index) => Math.abs(colour[index] - channel) <= 30);
-
-/** The colour of one pixel of the stream as the page holds it right now, as [r, g, b, a]. */
-function streamColour(demo, point) {
-  return demo.evaluate((spot) => {
-    const context = new OffscreenCanvas(1, 1).getContext('2d');
-    context.drawImage(window.demo.element(), Math.round(spot.x), Math.round(spot.y), 1, 1, 0, 0, 1, 1);
-    return [...context.getImageData(0, 0, 1, 1).data];
-  }, point);
-}
-
 /**
- * Waits until one pixel of the stream itself has about the given colour. The video runs a
- * few frames behind the demo's controls, so a test that changes the picture waits here
- * before it has the stream read.
+ * Waits until the stream itself shows what the demo has drawn. The video runs a few frames
+ * behind the demo's controls, so a test that changes the picture waits here before it has
+ * the stream read. The Dock's part of the screen is compared, where everything the tests
+ * change shows up; the clock in the menu bar never stands still.
  */
-function streamShows(demo, point, colour, what) {
-  return until(() => streamColour(demo, point), (seen) => near(seen, colour), { what: `the stream to show ${what}` });
+function streamCaughtUp(demo) {
+  return until(
+    () =>
+      demo.evaluate(() => {
+        const { width, height } = window.demo.layout();
+        const top = Math.round(height * 0.8);
+        const pixels = (source) => {
+          const context = new OffscreenCanvas(width, height - top).getContext('2d');
+          context.drawImage(source, 0, top, width, height - top, 0, 0, width, height - top);
+          return context.getImageData(0, 0, width, height - top).data;
+        };
+        const shown = pixels(window.demo.element());
+        const drawn = pixels(window.demo.scene);
+        let off = 0;
+        for (let at = 0; at < drawn.length; at += 1) if (Math.abs(shown[at] - drawn[at]) > 24) off += 1;
+        return off;
+      }),
+    (off) => off === 0,
+    { what: 'the stream to show what the demo has drawn' },
+  );
 }
 
-/** Waits until the stream shows an icon's tile where the demo now draws it, and returns the tile. */
+/** Waits until the stream is up to date, and returns where an icon's tile now is. */
 export async function streamShowsIcon(demo, areaId) {
-  const tile = await iconTile(demo, areaId);
-  await streamShows(demo, { x: tile.x + tile.size * 0.2, y: tile.y + tile.size * 0.8 }, COLORS[areaId], `the ${areaId} icon in its new place`);
-  return tile;
+  await streamCaughtUp(demo);
+  return iconTile(demo, areaId);
 }
 
-/** Changes the demo and waits until the stream shows the change at `point`. */
-export async function setDemo(demo, patch, point, colour, what) {
+/** Changes the demo and waits until the stream shows the change. */
+export async function setDemo(demo, patch) {
   await demo.evaluate((change) => window.demo.set(change), patch);
-  await streamShows(demo, point, colour, what);
+  await streamCaughtUp(demo);
 }
 
-/** Sets an icon's badge number and waits until the stream shows the badge, or the icon without it. */
-export async function setBadge(demo, areaId, count) {
-  await demo.evaluate((change) => window.demo.set(change), { [areaId]: count });
-  const tile = await iconTile(demo, areaId);
-  // Just inside the badge's right end, which is red whatever the number of digits.
-  const spot = { x: tile.x + tile.size * 1.05, y: tile.y + tile.size * 0.08 };
-  await until(() => streamColour(demo, spot), (seen) => near(seen, COLORS.badge) === count > 0, {
-    what: `the stream to show the ${areaId} badge ${count > 0 ? 'on' : 'off'}`,
-  });
-  return tile;
+/** Sets an icon's badge number, and the font of the badges if one is given, and waits for the stream to show it. */
+export async function setBadge(demo, areaId, count, font) {
+  await setDemo(demo, font ? { [areaId]: count, font } : { [areaId]: count });
+  return iconTile(demo, areaId);
 }
 
 /** The badge on BadgeWatch's own toolbar button. */

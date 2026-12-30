@@ -22,6 +22,8 @@ const followDockSwitch = $('#followDock');
 let found = { status: 'none', tab: null, saved: null, open: [] };
 let model = null;
 let drawnPicker = '';
+// Set while the user corrects a badge number: { areaId, live }, with the picture it is about.
+let correcting = null;
 
 function drawTabPicker() {
   let hint = null;
@@ -55,6 +57,10 @@ function drawSensitivityHint(step) {
   $('#sensitivityHint').textContent = `A badge counts when it covers at least ${share}% of the marked box. Further right notices smaller badges.`;
 }
 
+function drawCards() {
+  drawAreaCards($('#areaCards'), model, { controls: true, tabFound: Boolean(found.tab), correcting: correcting?.areaId });
+}
+
 function drawModel() {
   watchingSwitch.checked = model.settings.watching;
   if (document.activeElement !== intervalInput) intervalInput.value = model.settings.intervalSeconds;
@@ -63,7 +69,12 @@ function drawModel() {
     drawSensitivityHint(model.settings.sensitivity);
   }
   followDockSwitch.checked = model.settings.followDock;
-  drawAreaCards($('#areaCards'), model, { controls: true, tabFound: Boolean(found.tab) });
+  const taught = model.taughtCount;
+  $('#taughtInfo').textContent = taught ? `${taught} taught digit ${taught === 1 ? 'shape' : 'shapes'}` : 'No taught digits yet';
+  $('#forgetDigits').disabled = !taught;
+  // While a number is being corrected the cards keep still, so that the picture the user
+  // is looking at stays the one that is learned from.
+  if (!correcting) drawCards();
   $('#checkInfo').textContent = checkInfo(model);
 }
 
@@ -84,11 +95,17 @@ async function openDetectionWindow() {
   else await chrome.windows.create({ url: DETECTION_URL, type: 'popup', width: 440, height: 560 });
 }
 
-/** Shows why something the user asked for did not happen, or clears the note. */
-function notify(text = '') {
+/** Shows why something the user asked for did not happen, or that it did, or clears the note. */
+function notify(text = '', good = false) {
   $('#notice').textContent = text;
+  $('#notice').className = good ? 'hint good' : 'hint warn';
   $('#notice').hidden = !text;
 }
+
+const TEACH_PROBLEMS = {
+  'not-a-number': 'Type the number the badge shows, digits only.',
+  'no-badge': 'BadgeWatch could not find that many digits on the badge in this picture. Cancel, wait for the next check and try again.',
+};
 
 const ACTIONS = {
   'check-now': () => request('check-now'),
@@ -103,6 +120,27 @@ const ACTIONS = {
     if (!reply?.ok) notify('Marking could not start: BadgeWatch cannot reach the watched tab. Reload that tab and try again.');
     else if (IS_TOOLBAR_POPUP) window.close();
   },
+  correct(areaId) {
+    correcting = { areaId, live: model.check.areas[areaId]?.live };
+    drawCards();
+    $('[data-teach-input]').focus();
+  },
+  'stop-correcting': () => {
+    correcting = null;
+    drawCards();
+  },
+  async teach(areaId) {
+    const digits = $('[data-teach-input]').value.trim();
+    const reply = await request('teach-number', { areaId, digits, live: correcting.live });
+    if (!reply?.ok) {
+      notify(TEACH_PROBLEMS[reply?.reason] ?? 'The number could not be learned. Try again after the next check.');
+      return;
+    }
+    correcting = null;
+    await refresh();
+    notify('Learned. BadgeWatch will know these digits from now on.', true);
+  },
+  'forget-digits': () => request('forget-digits'),
 };
 
 document.addEventListener('click', async (event) => {
@@ -148,6 +186,11 @@ showTabButton.addEventListener('click', async () => {
 });
 
 sensitivityInput.addEventListener('input', () => drawSensitivityHint(Number(sensitivityInput.value)));
+
+// Enter in the correction field does what its Teach button does.
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.target.dataset?.teachInput) $('[data-action="teach"]').click();
+});
 
 intervalInput.min = MIN_INTERVAL;
 intervalInput.max = MAX_INTERVAL;

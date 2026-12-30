@@ -1,0 +1,51 @@
+{
+  "cell": {
+    "width": 136,
+    "height": 72
+  },
+  "heights": [
+    18,
+    22,
+    26,
+    32,
+    40
+  ],
+  "numbers": [
+    "",
+    "1",
+    "4",
+    "7",
+    "10",
+    "11",
+    "23",
+    "58",
+    "69",
+    "100",
+    "128",
+    "999",
+    "1234",
+    "99+"
+  ],
+  "sheets": [
+    {
+      "file": "verdana-400.png",
+      "font": "Verdana 400"
+    },
+    {
+      "file": "verdana-700.png",
+      "font": "Verdana 700"
+    },
+    {
+      "file": "lucida-sans-unicode-400.png",
+      "font": "Lucida Sans Unicode 400"
+    },
+    {
+      "file": "calibri-700.png",
+      "font": "Calibri 700"
+    },
+    {
+      "file": "trebuchet-ms-700.png",
+      "font": "Trebuchet MS 700"
+    }
+  ]
+}

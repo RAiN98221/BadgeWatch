@@ -1,9 +1,11 @@
 // Reads the watched areas from the watched tab, judges what they show, and saves new markings.
-import { CONFIRM_DELAY_MS, settle } from '../core/area-state.js';
-import { analyze, badgeThreshold, findIcon } from '../core/detect.js';
+import { CONFIRM_DELAY_MS, sameLook, settle } from '../core/area-state.js';
+import { analyze, badgeThreshold, findBadge, findIcon } from '../core/detect.js';
+import { MAX_DIGITS, digitShapes, readNumber } from '../core/digits.js';
 import { boxProblem, clientRectToStream, effectiveBox, paintedRect, searchRow } from '../core/geometry.js';
+import { knownShapes, withTaught } from '../core/known-digits.js';
 import { AREAS, areaName } from '../core/settings.js';
-import { NO_CHECK, getAreas, getCheck, getSettings, setAreas, setCheck } from '../shared/store.js';
+import { NO_CHECK, getAreas, getCheck, getSettings, getTaughtDigits, setAreas, setCheck, setTaughtDigits } from '../shared/store.js';
 import { findWatchedTab } from '../shared/tabs.js';
 import { decode, idleLook } from './pixels.js';
 
@@ -62,12 +64,14 @@ async function shoot(tabId, ids, areas, previous) {
   return { reply, sizes };
 }
 
-/** What one crop shows, or null when the area could not be read. */
-async function judge(shot, area, threshold) {
+/** What one crop shows, with the badge's number if it has a badge, or null when the area could not be read. */
+async function judge(shot, area, threshold, known) {
   if (!shot.image) return null;
   const live = await decode(shot.image);
   const idle = await idleLook(area.idle, live.width, live.height);
-  return { ...analyze(live, idle, threshold), threshold };
+  const verdict = analyze(live, idle, threshold);
+  const reading = verdict.badge ? readNumber(live, verdict.badge, known) : null;
+  return { ...verdict, threshold, reading };
 }
 
 /**
@@ -95,14 +99,14 @@ async function follow(tabId, ids, areas, sizes) {
  * along the Dock. A new place is saved, so that later looks start from there.
  *
  * @returns {{areas, entries, stream}} the areas as they are now saved, one entry per area
- *          ({ live, at, size, resized, seen, metrics } or { problem }), and what is known
- *          about the stream
+ *          ({ live, at, size, resized, seen, metrics, reading } or { problem }), and what is
+ *          known about the stream
  */
-async function look(tabId, ids, areas, previous, settings) {
+async function look(tabId, ids, areas, previous, settings, known) {
   const threshold = badgeThreshold(settings.sensitivity);
-  let { reply, sizes } = await shoot(tabId, ids, areas, previous);
+  const { reply, sizes } = await shoot(tabId, ids, areas, previous);
   const verdicts = {};
-  for (const id of ids) verdicts[id] = await judge(reply.areas[id], areas[id], threshold);
+  for (const id of ids) verdicts[id] = await judge(reply.areas[id], areas[id], threshold, known);
 
   const lost = ids.filter((id) => verdicts[id]?.observed === 'lost');
   if (settings.followDock && lost.length) {
@@ -115,7 +119,7 @@ async function look(tabId, ids, areas, previous, settings) {
       const again = await shoot(tabId, found, areas, { areas: Object.fromEntries(found.map((id) => [id, { size: sizes[id] }])) });
       for (const id of found) {
         reply.areas[id] = again.reply.areas[id];
-        verdicts[id] = await judge(reply.areas[id], areas[id], threshold);
+        verdicts[id] = await judge(reply.areas[id], areas[id], threshold, known);
       }
     }
   }
@@ -132,8 +136,9 @@ async function look(tabId, ids, areas, previous, settings) {
           at: now,
           size: shot.size,
           resized: !sameSize(shot.size, areas[id].streamSize),
-          seen: verdict.observed,
+          seen: { state: verdict.observed, number: verdict.reading?.number ?? null },
           metrics: { badgeArea: verdict.badgeArea, threshold: verdict.threshold, iconMatch: verdict.iconMatch },
+          reading: verdict.reading && { text: verdict.reading.text, score: verdict.reading.score },
         }
       : { problem: shot.problem };
     if (!stream && shot.size) {
@@ -153,23 +158,28 @@ async function look(tabId, ids, areas, previous, settings) {
 }
 
 /**
- * Reads the areas and settles each one's state. A state changes only when a second look,
- * a moment later, shows the same as the first.
+ * Reads the areas and settles each one's state and badge number. They change only when a
+ * second look, a moment later, shows the same as the first.
  */
 async function watch(tabId, ids, areas, previous, settings) {
-  const confirmed = (id) => previous.areas[id]?.state;
-  let seen = await look(tabId, ids, areas, previous, settings);
+  const known = knownShapes(await getTaughtDigits());
+  const confirmed = (id) => {
+    const before = previous.areas[id];
+    return before?.state ? { state: before.state, number: before.number } : undefined;
+  };
+  let seen = await look(tabId, ids, areas, previous, settings, known);
   const first = Object.fromEntries(ids.map((id) => [id, seen.entries[id].seen]));
 
-  if (ids.some((id) => first[id] && first[id] !== confirmed(id))) {
+  if (ids.some((id) => first[id] && !sameLook(first[id], confirmed(id)))) {
     await sleep(CONFIRM_DELAY_MS);
-    seen = await look(tabId, ids, seen.areas, { ...previous, areas: seen.entries }, settings);
+    seen = await look(tabId, ids, seen.areas, { ...previous, areas: seen.entries }, settings, known);
   }
 
   const result = { areas: {}, stream: seen.stream };
   for (const id of ids) {
     const { seen: second, ...entry } = seen.entries[id];
-    result.areas[id] = second ? { ...entry, state: settle(confirmed(id), first[id], second) } : entry;
+    const settled = second && settle(confirmed(id), first[id], second);
+    result.areas[id] = settled ? { ...entry, state: settled.state, number: settled.number } : entry;
   }
   return result;
 }
@@ -250,6 +260,40 @@ export function recaptureIdle(areaId) {
     if (!shot.image) return { ok: false, reason: shot.problem };
     areas[areaId] = { ...areas[areaId], idle: shot.image };
     await setAreas(areas);
+    await check();
+    return { ok: true };
+  });
+}
+
+/**
+ * Learns the digits of a badge from a live picture the user was shown, given the number
+ * the user says it shows.
+ *
+ * @param digits the number as typed
+ * @param live   that picture, as the card showed it
+ */
+export function teachNumber(areaId, digits, live) {
+  return serial(async () => {
+    if (typeof digits !== 'string' || !/^[0-9]+$/.test(digits) || digits.length > MAX_DIGITS) return { ok: false, reason: 'not-a-number' };
+    const [areas, taught] = await Promise.all([getAreas(), getTaughtDigits()]);
+    if (!areas[areaId]) return { ok: false, reason: 'not-marked' };
+    if (typeof live !== 'string' || !live.startsWith('data:image/png;base64,')) return { ok: false, reason: 'no-badge' };
+
+    const picture = await decode(live);
+    const { box } = findBadge(picture, await idleLook(areas[areaId].idle, picture.width, picture.height));
+    const shapes = box ? digitShapes(picture, box, knownShapes(taught), digits) : [];
+    if (shapes.length !== digits.length) return { ok: false, reason: 'no-badge' };
+
+    await setTaughtDigits(withTaught(taught, digits, shapes, Date.now()));
+    await check();
+    return { ok: true };
+  });
+}
+
+/** Drops everything that was taught, and reads the badges again without it. */
+export function forgetTaughtDigits() {
+  return serial(async () => {
+    await setTaughtDigits([]);
     await check();
     return { ok: true };
   });

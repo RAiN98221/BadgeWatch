@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { areaStatus, checkInfoText, clock, metricRows, streamInfoText, toolbarBadge } from '../../extension/core/status.js';
+import { areaStatus, badgeNumberText, checkInfoText, clock, metricRows, streamInfoText, toolbarBadge } from '../../extension/core/status.js';
 
 const area = { box: { x: 0, y: 0, w: 80, h: 80 } };
 const good = { area, enabled: true, watching: true, check: { tabProblem: null }, latest: { live: 'data:image/png;base64,AAAA', state: 'idle' } };
@@ -68,12 +68,29 @@ test('toolbarBadge sums up the areas that are marked and switched on', () => {
 
 test('metricRows shows the numbers behind a status', () => {
   const metrics = { badgeArea: 0.0642, threshold: 0.018, iconMatch: 0.914 };
-  assert.deepEqual(metricRows(metrics, 'badge'), [['Red badge area', '6.4%'], ['Alerts at', '1.8%'], ['Icon match', '91%']]);
-  assert.deepEqual(metricRows({ badgeArea: 0, threshold: 0.006, iconMatch: 1 }, 'idle'), [
+  assert.deepEqual(metricRows({ state: 'badge', metrics, number: 12, reading: { text: '12', score: 0.874 } }), [
+    ['Red badge area', '6.4%'], ['Alerts at', '1.8%'], ['Icon match', '91%'], ['Badge number', '12 (87% match)'],
+  ]);
+  assert.deepEqual(metricRows({ state: 'idle', metrics: { badgeArea: 0, threshold: 0.006, iconMatch: 1 }, number: null, reading: null }), [
     ['Red badge area', '0.0%'], ['Alerts at', '0.6%'], ['Icon match', '100%'],
   ]);
   // Without the icon, red in the box says nothing about a badge.
-  assert.deepEqual(metricRows({ badgeArea: 0.05, threshold: 0.018, iconMatch: 0.12 }, 'lost')[0], ['Red badge area', '–']);
+  const lost = metricRows({ state: 'lost', metrics: { badgeArea: 0.05, threshold: 0.018, iconMatch: 0.12 }, number: null, reading: null });
+  assert.deepEqual(lost[0], ['Red badge area', '–']);
+  assert.equal(lost.length, 3);
+});
+
+test('badgeNumberText says what a badge shows', () => {
+  assert.equal(badgeNumberText(7, { text: '7', score: 0.912 }), '7 (91% match)');
+  assert.equal(badgeNumberText(128, { text: '128', score: 0.7 }), '128 (70% match)');
+  // The confirmed number stands while a different reading waits for its second look.
+  assert.equal(badgeNumberText(7, { text: '8', score: 0.8 }), '7');
+  assert.equal(badgeNumberText(7, { text: '?', score: 0.4 }), '7');
+  assert.equal(badgeNumberText(null, { text: '1?', score: 0.5 }), '1? (unclear)');
+  assert.equal(badgeNumberText(null, { text: '99+', score: 0.8 }), '99+');
+  assert.equal(badgeNumberText(null, { text: '', score: 0 }), 'none');
+  assert.equal(badgeNumberText(null, null), 'none');
+  assert.equal(badgeNumberText(undefined, undefined), 'none');
 });
 
 test('clock shows local time of day', () => {

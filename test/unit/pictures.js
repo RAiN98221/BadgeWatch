@@ -99,6 +99,58 @@ export function blurred(image) {
   return result;
 }
 
+/**
+ * The same picture with its colour, but not its brightness, shared between each two by two
+ * pixels, as H.264 video stores it.
+ */
+export function chromaHalved(image) {
+  const result = copy(image);
+  const { width, height, data } = image;
+  for (let by = 0; by < height; by += 2) {
+    for (let bx = 0; bx < width; bx += 2) {
+      const block = [];
+      let cb = 0;
+      let cr = 0;
+      for (let y = by; y < Math.min(height, by + 2); y += 1) {
+        for (let x = bx; x < Math.min(width, bx + 2); x += 1) {
+          const at = (y * width + x) * 4;
+          const luma = 0.299 * data[at] + 0.587 * data[at + 1] + 0.114 * data[at + 2];
+          block.push([at, luma]);
+          cb += (data[at + 2] - luma) / 1.772;
+          cr += (data[at] - luma) / 1.402;
+        }
+      }
+      cb /= block.length;
+      cr /= block.length;
+      for (const [at, luma] of block) {
+        result.data[at] = luma + 1.402 * cr;
+        result.data[at + 1] = luma - 0.344136 * cb - 0.714136 * cr;
+        result.data[at + 2] = luma + 1.772 * cb;
+      }
+    }
+  }
+  return result;
+}
+
+/** The same picture a little soft, as scaling and compression leave it: each pixel takes a quarter from its neighbours. */
+export function softened(image) {
+  const pass = (source, dx, dy) => {
+    const result = copy(source);
+    for (let y = 0; y < source.height; y += 1) {
+      for (let x = 0; x < source.width; x += 1) {
+        const before = (Math.min(source.height - 1, Math.max(0, y - dy)) * source.width + Math.min(source.width - 1, Math.max(0, x - dx))) * 4;
+        const after = (Math.min(source.height - 1, Math.max(0, y + dy)) * source.width + Math.min(source.width - 1, Math.max(0, x + dx))) * 4;
+        const at = (y * source.width + x) * 4;
+        for (let channel = 0; channel < 3; channel += 1) {
+          result.data[at + channel] = (source.data[before + channel] + 6 * source.data[at + channel] + source.data[after + channel]) / 8;
+        }
+      }
+    }
+    return result;
+  };
+  return pass(pass(image, 1, 0), 0, 1);
+}
+
 /** The marked box: 78 pixels square, with the icon's 64-pixel tile at the bottom left. */
 export const BOX = 78;
 const TILE = 64;

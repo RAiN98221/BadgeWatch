@@ -26,7 +26,7 @@ button, select, input { font: inherit; color: inherit; }
 /* ---- controls ---- */
 .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
 .row { display: flex; gap: 8px; align-items: center; }
-select, input[type=number] { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; min-width: 0; }
+select, input[type=number], input[type=text] { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; min-width: 0; }
 select { text-overflow: ellipsis; }
 .row select { flex: 1; }
 input[type=number] { width: 64px; }
@@ -38,6 +38,7 @@ input[type=range] { width: 130px; accent-color: var(--green); }
 .linkbtn { border: 0; background: none; color: #2f6fed; cursor: pointer; padding: 8px 0 0; }
 .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 .hint.warn { color: var(--amber); }
+.hint.good { color: var(--green); }
 
 .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; }
@@ -67,6 +68,10 @@ input[type=range] { width: 130px; accent-color: var(--green); }
 .metrics { margin: 0; flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; align-content: start; }
 .metrics dt { color: var(--muted); }
 .metrics dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.area > .linkbtn { padding-top: 6px; font-size: 12px; }
+.teach { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; }
+.teach input { width: 68px; padding: 4px 6px; margin-left: 4px; }
+.teach .hint { flex-basis: 100%; margin: 0; }
 .empty { color: var(--muted); margin: 0 0 8px; }
 .area-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .area-actions:empty { display: none; }

@@ -70,13 +70,34 @@ export function toolbarBadge({ settings, areas, check }) {
 
 const percent = (share, digits) => `${(share * 100).toFixed(digits)}%`;
 
-/** The numbers behind an area's status, as shown on its card. */
-export function metricRows(metrics, state) {
-  return [
+/**
+ * What a badge shows, in words: the confirmed number, with how well its least clear digit
+ * matched a known shape; otherwise what was made out of it.
+ *
+ * @param number  the confirmed number, or null
+ * @param reading { text, score } from the latest look, or null
+ */
+export function badgeNumberText(number, reading) {
+  if (number !== null && number !== undefined) {
+    return reading?.text === String(number) ? `${number} (${percent(reading.score, 0)} match)` : String(number);
+  }
+  if (!reading?.text) return 'none';
+  return reading.text.includes('?') ? `${reading.text} (unclear)` : reading.text;
+}
+
+/**
+ * The numbers behind an area's status, as shown on its card.
+ *
+ * @param latest the area's entry in the last check: { state, metrics, number, reading }
+ */
+export function metricRows({ state, metrics, number, reading }) {
+  const rows = [
     ['Red badge area', state === 'lost' ? '–' : percent(metrics.badgeArea, 1)],
     ['Alerts at', percent(metrics.threshold, 1)],
     ['Icon match', percent(metrics.iconMatch, 0)],
   ];
+  if (state === 'badge') rows.push(['Badge number', badgeNumberText(number, reading)]);
+  return rows;
 }
 
 const two = (number) => String(number).padStart(2, '0');

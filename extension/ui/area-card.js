@@ -1,4 +1,5 @@
 // The card that shows one watched area, used by the popup and the detection window.
+import { MAX_DIGITS } from '../core/digits.js';
 import { AREAS } from '../core/settings.js';
 import { areaStatus, metricRows } from '../core/status.js';
 
@@ -16,7 +17,7 @@ function figure(image, caption) {
 /** The numbers behind the status, shown next to the crops. */
 function metrics(latest) {
   const list = make('dl', { className: 'metrics' });
-  for (const [term, value] of metricRows(latest.metrics, latest.state)) {
+  for (const [term, value] of metricRows(latest)) {
     list.append(make('dt', { textContent: term }), make('dd', { textContent: value }));
   }
   return list;
@@ -29,12 +30,25 @@ function actionButton(label, action, areaId, enabled = true) {
   return button;
 }
 
+/** Where the user types the number a badge really shows, so that its digits can be learned. */
+function teachForm(areaId) {
+  const input = make('input', { type: 'text', inputMode: 'numeric', maxLength: MAX_DIGITS, autocomplete: 'off' });
+  input.dataset.teachInput = areaId;
+  return make('div', { className: 'teach' }, [
+    make('label', {}, ['The badge shows ', input]),
+    actionButton('Teach', 'teach', areaId),
+    actionButton('Cancel', 'stop-correcting', areaId),
+    make('p', { className: 'hint', textContent: 'BadgeWatch learns these digits from the live picture above.' }),
+  ]);
+}
+
 /**
- * @param model    what the stores hold: { settings, areas, check }
- * @param controls true in the popup, where the area can be switched off and marked
- * @param tabFound whether the watched tab is open, so that marking can start
+ * @param model      what the stores hold: { settings, areas, check }
+ * @param controls   true in the popup, where the area can be switched off, marked and taught
+ * @param tabFound   whether the watched tab is open, so that marking can start
+ * @param correcting the area whose badge number the user is correcting, if any
  */
-function areaCard({ id, name }, model, { controls, tabFound }) {
+function areaCard({ id, name }, model, { controls, tabFound, correcting }) {
   const area = model.areas[id];
   const latest = model.check.areas[id];
   const enabled = model.settings.enabled[id];
@@ -58,6 +72,15 @@ function areaCard({ id, name }, model, { controls, tabFound }) {
     const crops = make('div', { className: 'crops' }, [figure(latest?.live, 'Live'), figure(area.idle, 'Idle look')]);
     if (latest?.metrics && status.key !== 'none') crops.append(metrics(latest));
     card.append(crops);
+    if (controls && status.key === 'hit') {
+      if (correcting === id) card.append(teachForm(id));
+      else {
+        const link = make('button', { className: 'linkbtn', type: 'button', textContent: 'Number wrong or unclear? Correct it' });
+        link.dataset.action = 'correct';
+        link.dataset.area = id;
+        card.append(link);
+      }
+    }
     if (status.detail) card.append(make('p', { className: 'hint warn', textContent: status.detail }));
     if (latest?.resized) {
       const now = `${latest.size.width}×${latest.size.height}`;

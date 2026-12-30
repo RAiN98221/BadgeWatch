@@ -212,14 +212,15 @@ export function iconMatch(live, idle, skip = null, left = 0, top = 0) {
  * @param live      the crop just read
  * @param idle      the idle look, at the same size as `live`
  * @param threshold the share of the crop a badge must cover, from badgeThreshold()
- * @returns {{observed: 'idle'|'badge'|'lost', iconMatch: number, badgeArea: number}}
+ * @returns {{observed: 'idle'|'badge'|'lost', iconMatch: number, badgeArea: number, badge: {x, y, w, h}|null}}
+ *          badge is where the badge is in the crop, when one is observed
  */
 export function analyze(live, idle, threshold) {
   const badge = findBadge(live, idle);
   const match = iconMatch(live, idle, badge.box);
   let observed = 'lost';
   if (match >= MIN_ICON_MATCH) observed = badge.area >= threshold ? 'badge' : 'idle';
-  return { observed, iconMatch: match, badgeArea: badge.area };
+  return { observed, iconMatch: match, badgeArea: badge.area, badge: observed === 'badge' ? badge.box : null };
 }
 
 /** How far the picture at a place in the row is from the idle look's middle: the summed colour difference. */

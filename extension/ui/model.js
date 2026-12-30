@@ -1,11 +1,13 @@
 // What the popup and the detection window share: reading the stored state, asking the
 // background worker to do things, and saving a crop as a file.
 import { checkInfoText } from '../core/status.js';
-import { getAreas, getCheck, getNextCheckAt, getSettings } from '../shared/store.js';
+import { getAreas, getCheck, getNextCheckAt, getSettings, getTaughtDigits } from '../shared/store.js';
 
 export async function loadModel() {
-  const [settings, areas, check, nextCheckAt] = await Promise.all([getSettings(), getAreas(), getCheck(), getNextCheckAt()]);
-  return { settings, areas, check, nextCheckAt };
+  const [settings, areas, check, nextCheckAt, taught] = await Promise.all([
+    getSettings(), getAreas(), getCheck(), getNextCheckAt(), getTaughtDigits(),
+  ]);
+  return { settings, areas, check, nextCheckAt, taughtCount: taught.length };
 }
 
 /** Asks the background worker to do something, and returns its answer. */

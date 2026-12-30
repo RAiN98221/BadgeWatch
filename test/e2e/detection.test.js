@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  COLORS, assertShowsIcon, cards, checkNow, markArea, openDemo, press, setBadge, setControl, setDemo, streamShowsIcon, toolbar,
-  toolbarShows,
+  assertShowsIcon, cards, checkNow, iconTile, markArea, openDemo, press, setBadge, setControl, setDemo, toolbar, toolbarShows,
 } from './demo.js';
 import { scenario, sleep, stored, until } from './harness.js';
 
@@ -115,9 +114,8 @@ scenario('the box follows the icon when the Dock gains or loses an app', async (
   const outlook = await markArea(demo, popup, 'outlook');
 
   // One more app in the Dock pushes every icon 39 pixels to the right.
-  await demo.evaluate(() => window.demo.set({ extra: 1 }));
-  let tile = await streamShowsIcon(demo, 'teams');
-  await streamShowsIcon(demo, 'outlook');
+  await setDemo(demo, { extra: 1 });
+  const tile = await iconTile(demo, 'teams');
   let state = await checkNow(popup);
   for (const [areaId, marked] of [['teams', teams], ['outlook', outlook]]) {
     const { box, moved } = state.areas[areaId];
@@ -135,8 +133,7 @@ scenario('the box follows the icon when the Dock gains or loses an app', async (
   assert.equal(state.check.areas.teams.state, 'badge');
 
   // The app is closed again and the icons slide back, with the badge still on.
-  await demo.evaluate(() => window.demo.set({ extra: 0 }));
-  tile = await streamShowsIcon(demo, 'teams');
+  await setDemo(demo, { extra: 0 });
   state = await checkNow(popup);
   assert.equal(state.areas.teams.moved.x, teams.saved.box.x);
   assert.equal(state.check.areas.teams.state, 'badge', 'the badge is not lost by the move');
@@ -159,8 +156,7 @@ scenario('with following switched off, a moved icon is reported and not followed
     what: 'the setting to be saved, and the check it starts to finish',
   });
 
-  await demo.evaluate(() => window.demo.set({ extra: 2 }));
-  await streamShowsIcon(demo, 'teams');
+  await setDemo(demo, { extra: 2 });
   let state = await checkNow(popup);
   assert.equal(state.check.areas.teams.state, 'lost');
   assert.equal(state.areas.teams.moved, undefined);
@@ -182,20 +178,16 @@ scenario('with following switched off, a moved icon is reported and not followed
 
 scenario('a hidden Dock is reported as "Icon not found", and the icon is found again', async (chrome) => {
   const { demo, popup } = await openDemo(chrome);
-  const { tile, saved } = await markArea(demo, popup, 'teams');
+  const { saved } = await markArea(demo, popup, 'teams');
   await markArea(demo, popup, 'outlook');
   await setBadge(demo, 'teams', 1);
   assert.equal((await checkNow(popup)).check.areas.teams.state, 'badge');
 
-  // Where the Teams tile was, the desktop now shows.
-  const onTile = { x: tile.x + tile.size * 0.2, y: tile.y + tile.size * 0.8 };
-  await demo.evaluate(() => window.demo.set({ dockHidden: true }));
-  await until(
-    async () => (await checkNow(popup)).check.areas,
-    (areas) => areas.teams.state === 'lost' && areas.outlook.state === 'lost',
-    { what: 'both icons to be reported as not found' },
-  );
-  let state = await stored(popup);
+  // Where the icons were, the desktop now shows.
+  await setDemo(demo, { dockHidden: true });
+  let state = await checkNow(popup);
+  assert.equal(state.check.areas.teams.state, 'lost');
+  assert.equal(state.check.areas.outlook.state, 'lost');
   assert.equal(state.areas.teams.moved, undefined, 'the box stays where it was');
   const shown = await cards(popup);
   assert.equal(shown.teams.chip, 'Icon not found');
@@ -203,7 +195,7 @@ scenario('a hidden Dock is reported as "Icon not found", and the icon is found a
   assert.equal(shown.teams.metrics['Red badge area'], '–');
   assert.equal((await toolbar(popup)).text, '?');
 
-  await setDemo(demo, { dockHidden: false }, onTile, COLORS.teams, 'the Dock again');
+  await setDemo(demo, { dockHidden: false });
   state = await checkNow(popup);
   assert.equal(state.check.areas.teams.state, 'badge');
   assert.equal(state.check.areas.outlook.state, 'idle');
@@ -213,12 +205,10 @@ scenario('a hidden Dock is reported as "Icon not found", and the icon is found a
 
 scenario('the mouse pointer and the window behind the Dock do not disturb detection', async (chrome) => {
   const { demo, popup } = await openDemo(chrome);
-  const { tile } = await markArea(demo, popup, 'teams');
+  await markArea(demo, popup, 'teams');
   await markArea(demo, popup, 'outlook');
-  const inPointer = { x: tile.x + tile.size * 0.45 + 3, y: tile.y + tile.size * 0.4 + 11 };
-  const inWindow = { x: 960, y: 540 };
 
-  await setDemo(demo, { pointer: 'teams' }, inPointer, [0, 0, 0], 'the pointer on the Teams icon');
+  await setDemo(demo, { pointer: 'teams' });
   let state = await checkNow(popup);
   assert.equal(state.check.areas.teams.state, 'idle');
   assert.ok(state.check.areas.teams.metrics.iconMatch < 1, 'the pointer is in the crop');
@@ -227,9 +217,8 @@ scenario('the mouse pointer and the window behind the Dock do not disturb detect
   state = await checkNow(popup);
   assert.equal(state.check.areas.teams.state, 'badge', 'a badge under the pointer');
 
-  const windows = { light: [242, 243, 245], dark: [30, 31, 36], red: [224, 53, 43] };
-  for (const [backdrop, colour] of Object.entries(windows)) {
-    await setDemo(demo, { backdrop }, inWindow, colour, `a ${backdrop} window`);
+  for (const backdrop of ['light', 'dark', 'red']) {
+    await setDemo(demo, { backdrop });
     state = await checkNow(popup);
     assert.equal(state.check.areas.teams.state, 'badge', `Teams badge over a ${backdrop} window`);
     assert.equal(state.check.areas.outlook.state, 'idle', `Outlook without a badge over a ${backdrop} window`);

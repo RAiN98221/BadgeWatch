@@ -1,10 +1,17 @@
 // BadgeWatch background worker: the one place that reads the watched tab and decides what happens.
 import { normalizeSettings } from '../core/settings.js';
 import { arm, checkNow, isCheckAlarm } from './scheduler.js';
-import { recaptureIdle, saveMarked, startMarking } from './watcher.js';
+import { forgetTaughtDigits, recaptureIdle, saveMarked, startMarking, teachNumber } from './watcher.js';
 
 const OWN_PAGES = chrome.runtime.getURL('');
 const fromOwnPage = (sender) => Boolean(sender.url?.startsWith(OWN_PAGES));
+
+/** For work that ends with a check of its own: brings the schedule in step with that check. */
+async function thenArm(work) {
+  const reply = await work;
+  await arm();
+  return reply;
+}
 
 // Requests from the popup and the detection window.
 const PAGE_REQUESTS = {
@@ -14,6 +21,8 @@ const PAGE_REQUESTS = {
   },
   mark: ({ areaId }) => startMarking(areaId),
   'recapture-idle': ({ areaId }) => recaptureIdle(areaId),
+  'teach-number': ({ areaId, digits, live }) => thenArm(teachNumber(areaId, digits, live)),
+  'forget-digits': () => thenArm(forgetTaughtDigits()),
 };
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

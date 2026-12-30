@@ -34,6 +34,12 @@
   <span class="group">Teams badge <button data-step="teams" data-by="-1">−</button><output id="teamsCount"></output><button data-step="teams" data-by="1">+</button></span>
   <span class="group">Outlook badge <button data-step="outlook" data-by="-1">−</button><output id="outlookCount"></output><button data-step="outlook" data-by="1">+</button></span>
   <span class="group">Extra Dock apps <button data-step="extra" data-by="-1">−</button><output id="extraCount"></output><button data-step="extra" data-by="1">+</button></span>
+  <label>Badge font
+    <select id="font">
+      <option value="standard">standard</option>
+      <option value="Comic Sans MS">handwritten</option>
+      <option value="Georgia">old style</option>
+    </select></label>
   <label>Mouse pointer on
     <select id="pointer">
       <option value="none">nothing</option>
@@ -70,7 +76,7 @@
   const state = {
     mode: ['video', 'canvas', 'img'].includes(params.get('mode')) ? params.get('mode') : 'video',
     res: SIZES[params.get('res')] ? params.get('res') : '1080',
-    teams: 0, outlook: 0, extra: 0, dockHidden: false, pointer: 'none', backdrop: 'none',
+    teams: 0, outlook: 0, extra: 0, dockHidden: false, pointer: 'none', backdrop: 'none', font: 'standard',
   };
 
   const stage = document.querySelector('#stage');
@@ -152,7 +158,7 @@
       context.fillStyle = BADGE_RED;
       roundedRect(context, right - badgeWidth, top, badgeWidth, badgeHeight, badgeHeight / 2);
       context.fillStyle = '#fff';
-      context.font = `700 ${size * 0.26}px ${FONT}`;
+      context.font = `700 ${size * 0.26}px ${state.font === 'standard' ? FONT : `"${state.font}"`}`;
       context.fillText(text, right - badgeWidth / 2, top + badgeHeight / 2 + size * 0.01);
     }
 
@@ -180,6 +186,7 @@
   function showControls() {
     document.querySelector('#mode').value = state.mode;
     document.querySelector('#res').value = state.res;
+    document.querySelector('#font').value = state.font;
     document.querySelector('#pointer').value = state.pointer;
     document.querySelector('#backdrop').value = state.backdrop;
     for (const key of ['teams', 'outlook', 'extra']) document.querySelector(`#${key}Count`).textContent = state[key];
@@ -203,6 +210,7 @@
 
   document.querySelector('#mode').addEventListener('change', (event) => set({ mode: event.target.value }));
   document.querySelector('#res').addEventListener('change', (event) => set({ res: event.target.value }));
+  document.querySelector('#font').addEventListener('change', (event) => set({ font: event.target.value }));
   document.querySelector('#pointer').addEventListener('change', (event) => set({ pointer: event.target.value }));
   document.querySelector('#backdrop').addEventListener('change', (event) => set({ backdrop: event.target.value }));
   document.querySelector('#dockToggle').addEventListener('click', () => set({ dockHidden: !state.dockHidden }));
@@ -227,6 +235,8 @@
     state,
     set,
     layout,
+    /** The canvas the fake Mac is drawn on, which the shown element follows. */
+    scene,
     /** The stream element that is currently shown. */
     element: () => shown[state.mode],
   };

@@ -5,6 +5,7 @@
 //   settings     switches, check interval, detection written by pages only
 //   areas        the marked boxes, their idle looks  written by the background worker only
 //                and where each icon was last found
+//   taughtDigits the digit shapes the user taught    written by the background worker only
 // Lost on restart or extension reload (session):
 //   sessionId    marks the lifetime of tab ids
 //   check        the result of the last check        written by the background worker only
@@ -33,6 +34,9 @@ export async function patchSettings(patch) {
 
 export const getAreas = () => read('local', 'areas', {});
 export const setAreas = (areas) => chrome.storage.local.set({ areas });
+
+export const getTaughtDigits = () => read('local', 'taughtDigits', []);
+export const setTaughtDigits = (taughtDigits) => chrome.storage.local.set({ taughtDigits });
 
 export const getCheck = () => read('session', 'check', NO_CHECK);
 export const setCheck = (check) => chrome.storage.session.set({ check });

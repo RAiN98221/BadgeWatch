@@ -33,7 +33,7 @@ test('isBadgeRed accepts badge reds and nothing else', () => {
 test('an icon that looks like its idle look is idle', () => {
   const idle = iconBox();
   const result = analyze(copy(idle), idle, NORMAL);
-  assert.deepEqual(result, { observed: 'idle', iconMatch: 1, badgeArea: 0 });
+  assert.deepEqual(result, { observed: 'idle', iconMatch: 1, badgeArea: 0, badge: null });
 });
 
 test('a badge on the icon is detected, with its size', () => {
@@ -44,6 +44,7 @@ test('a badge on the icon is detected, with its size', () => {
   between(result.badgeArea, 0.05, 0.07, 'badge area');
   between(result.iconMatch, 0.97, 1, 'icon match');
   const { box } = findBadge(live, idle);
+  assert.deepEqual(result.badge, box, 'where the badge is, for reading its number');
   between(box.x, 50, 52, 'badge left');
   between(box.y, 6, 8, 'badge top');
   between(box.w, 21, 23, 'badge width');
@@ -143,7 +144,9 @@ test('another icon, a shifted icon or an empty Dock is "lost"', () => {
   const shifted = crop(row, 39, 4, BOX, BOX); // half an icon to the left
   assert.equal(look(shifted, idle), 'lost', 'the icon moved half its width');
   // A badge on a neighbour that slid into the box must not count either.
-  assert.equal(look(withBadge(iconBox({ tile: BLUE, mark: 'ring' })), idle), 'lost');
+  const neighbour = analyze(withBadge(iconBox({ tile: BLUE, mark: 'ring' })), idle, NORMAL);
+  assert.equal(neighbour.observed, 'lost');
+  assert.equal(neighbour.badge, null);
 });
 
 test('a shift of a pixel or two is still the icon', () => {
